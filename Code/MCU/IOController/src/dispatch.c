@@ -1,3 +1,4 @@
+#include "rt_clock.h"
 #include "dispatch.h"
 #include "handlers.h"
 #include "ioc_frame.h"
@@ -128,6 +129,10 @@ bool dispatch_command(const IocFrame *request, IocFrame *reply)
 
     case CMD_XFER_STATUS:
         handler_xfer_status(request, reply);
+        return true;
+
+    case CMD_RT_CLOCK:
+        handler_rt_clock(request, reply);
         return true;
 
 /* Bisect switch.  With IOC_FS_COMMANDS=0 nothing in this firmware references

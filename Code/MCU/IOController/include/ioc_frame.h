@@ -169,6 +169,7 @@
 #define CMD_VOL_INFO         0x11
 /* Mouse motion since the last read; see IOC_OFF_HID_MOUSE_* below. */
 #define CMD_HID_MOUSE        0x12
+#define CMD_RT_CLOCK         0x50   /* rate u16 LE (0 stops), lane pause us */
 
 /* Shared folder, for CP/M user space only.  Not a BIOS feature: these are
  * driven from a transient through the published IOCALL / IOCBULK / IOCBULKW
@@ -228,6 +229,7 @@
 #define RSP_HID_STATUS       0x8D
 #define RSP_HID_INPUT        0x8E
 #define RSP_HID_MOUSE        0x92
+#define RSP_RT_CLOCK         0xD0
 #define RSP_VOL_MOUNT        0x90
 #define RSP_VOL_INFO         0x91
 #define RSP_FS_OPENDIR       0xA0
@@ -908,8 +910,11 @@
  *     like a host-side hang.
  * 75: CMD_HID_MOUSE (12h) and HID_STATUS page 7, both normal profile only.
  *     A keyboard/mouse dongle's second HID interface is mounted and its
- *     reports decoded as the mouse.  Additive. */
-#define IOC_FW_LEVEL  75
+ *     reports decoded as the mouse.  Additive.
+ * 76: CMD_RT_CLOCK (50h): the host's real-time interrupt, PWM1 pulsing /NMI
+ *     with a lane pause after each pulse (rt_clock.h).  Additive: a host
+ *     that never sends it sees no change. */
+#define IOC_FW_LEVEL  76
 
 /* PING reply: a snapshot of the power handshake pins.
  *

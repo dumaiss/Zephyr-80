@@ -22,7 +22,7 @@ void framing()
 	reply_t r = t.serve(cat({ { 0xff, 0x00, 0x13, 0xa5 }, packet(0x01, 7, ping_data) }));
 	check(r.answered && r.cls == 0x81 && r.seq == 7 && r.status == 0 && r.data.size() == 26, "PING after leading bytes");
 	check(bytes(r.data.begin(), r.data.begin() + 16) == ping_data, "PING echoes DATA 0-15");
-	check(r.data[16] == 75 && r.data[17] == 0x6f, "PING level 75, power 6Fh (handler_ping)");
+	check(r.data[16] == 76 && r.data[17] == 0x6f, "PING level 76, power 6Fh (handler_ping)");
 	check(r.u16_at(18) == 1 && r.u16_at(20) == 0, "PING counters calls 1 aborts 0 (svc_calls/svc_aborts)");
 
 	// Malformed windows are dropped without a reply and counted as aborts.
@@ -78,6 +78,27 @@ void classes()
 	check(!r.answered && t.link.resets == 1, "RESET: no reply, host reset requested");
 	r = t.cmd(0x06);
 	check(r.cls == 0x86 && r.data.size() == 20 && r.data[0] == 0 && r.data[1] == 0, "XFER_STATUS before any transfer: id 0");
+}
+
+// CMD_RT_CLOCK: the rate, then the lanes' hold after (gap) and before
+// (guard) each tick; zero or absent selects 16 and 10 us.
+void rt_clock()
+{
+	rig t;
+	reply_t r = t.cmd(0x50, { 0x80, 0x3e });
+	check(r.cls == 0xd0 && r.status == 0 && r.u16_at(0) == 16000 &&
+			t.link.rt_hz == 16000 && t.link.rt_gap == 16 && t.link.rt_guard == 10,
+		"RT_CLOCK 16 kHz: the default hold, 16 us after and 10 us before");
+	r = t.cmd(0x50, { 0x80, 0x3e, 24, 6 });
+	check(r.status == 0 && t.link.rt_gap == 24 && t.link.rt_guard == 6, "RT_CLOCK: a requested hold");
+	unsigned const calls = t.link.rt_calls;
+	r = t.cmd(0x50, { 0x00, 0x7d, 20, 10 });
+	check(r.cls == 0xd0 && r.status != 0 && t.link.rt_calls == calls,
+		"RT_CLOCK 32 kHz with a 30 us hold: refused, nothing changes");
+	r = t.cmd(0x50, { 0xe8, 0x03 - 1 });
+	check(r.status != 0 && t.link.rt_calls == calls, "RT_CLOCK below 1 kHz: refused");
+	r = t.cmd(0x50, { 0, 0 });
+	check(r.status == 0 && t.link.rt_hz == 0, "RT_CLOCK 0: stops");
 }
 
 //**************************************************************************
@@ -712,6 +733,7 @@ int main()
 	std::vector<test> const tests = {
 		{ "framing", framing },
 		{ "classes", classes },
+		{ "rt-clock", rt_clock },
 		{ "empty-socket", empty_socket },
 		{ "fs2-read", fs2_read },
 		{ "fs2-directories", fs2_directories },

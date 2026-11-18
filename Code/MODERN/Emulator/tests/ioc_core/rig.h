@@ -51,6 +51,16 @@ struct fake_link : core_t::link
 	virtual bool command_lane_synced() const override { return synced; }
 	virtual void hid_doorbell(bool asserted) override { doorbell = asserted; }
 	virtual void host_reset() override { resets++; }
+	u16 rt_hz = 0;
+	u8 rt_gap = 0, rt_guard = 0;
+	unsigned rt_calls = 0;
+	virtual void rt_clock(u16 hz, u8 gap_us, u8 guard_us) override
+	{
+		rt_hz = hz;
+		rt_gap = gap_us;
+		rt_guard = guard_us;
+		rt_calls++;
+	}
 };
 
 struct reply_t

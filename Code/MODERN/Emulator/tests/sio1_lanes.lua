@@ -9,7 +9,7 @@ local mem = H.program
 -- Wire constants (Code/MCU/IOController include/ioc_frame.h).
 local LINK_SYNC, PING = 0x0c, 0x01
 local RSP_LINK_SYNC, RSP_PING, RSP_UNKNOWN = 0x8c, 0x81, 0xfe
-local FW_LEVEL = 75
+local FW_LEVEL = 76
 local POWER_SYNCED = 0x6f -- idle power handshake + IOC_PING_LINK_SYNCED
 
 local function crc16(bytes, first, last)
@@ -172,7 +172,7 @@ H.case_body("exchange", function()
     end
     H.check(calls[2] == calls[1] + 1 and calls[3] == calls[2] + 1 and aborts == 0,
         "service counters %d %d %d, aborts %d", calls[1], calls[2], calls[3], aborts)
-    return string.format("LINK_SYNC with Hunt, then 3 PINGs: echo, level 75, power %02X, calls %d/%d/%d, aborts 0; READY low during service; reply bytes found after an empty RR0 poll %s",
+    return string.format("LINK_SYNC with Hunt, then 3 PINGs: echo, level 76, power %02X, calls %d/%d/%d, aborts 0; READY low during service; reply bytes found after an empty RR0 poll %s",
         POWER_SYNCED, calls[1], calls[2], calls[3], table.concat(paced, " "))
 end)
 
@@ -398,7 +398,7 @@ local function summary(T, found)
 end
 
 -- KonaOS console-serial image: the banner holds for the host sync.
-local BANNER_IOC = "IOC version 75"
+local BANNER_IOC = "IOC version 76"
 
 local function host_sync_from(mark, timeout)
     local next_send = 0

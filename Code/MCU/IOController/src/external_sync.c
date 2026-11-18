@@ -1,3 +1,4 @@
+#include "rt_clock.h"
 #include <xc.h>
 #include <stdint.h>
 #include <stdbool.h>
@@ -286,6 +287,7 @@ bool sio_link_exchange(uint8_t out, uint8_t *in)
  * keeps the host from overrunning.  See external_sync.h for the arithmetic. */
 void sio_link_byte_gap(void)
 {
+    RT_CLOCK_GAP();
     __delay_us(EXTSYNC_BYTE_GAP_US);
 }
 
@@ -448,7 +450,8 @@ static bool is_command_class(uint8_t value)
            (value == CMD_HID_MOUSE) ||
            (value == CMD_XFER_STATUS) ||
            (value == CMD_VOL_MOUNT) ||
-           (value == CMD_VOL_INFO)
+           (value == CMD_VOL_INFO) ||
+           (value == CMD_RT_CLOCK)
 #if IOC_FS_COMMANDS
            || (value >= CMD_FS_OPENDIR && value <= CMD_FS_SELFTEST)
            || (value >= CMD_FS2_CAPS && value <= CMD_FS2_READ_RUN)

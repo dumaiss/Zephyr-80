@@ -1,3 +1,4 @@
+#include "rt_clock.h"
 #include <xc.h>
 #include <stdint.h>
 #include <stdbool.h>
@@ -224,6 +225,7 @@ static bool find_bulk_start(uint16_t *bit_index)
 /* Pace the bulk lane to what the host's inlined read loop can drain. */
 static void bulk_byte_gap(void)
 {
+    RT_CLOCK_GAP();
     __delay_us(BULK_BYTE_GAP_US);
 }
 
@@ -288,6 +290,7 @@ static bool bulk_send_packet_byte(uint8_t value)
 
 static void bulk_rx_byte_gap(void)
 {
+    RT_CLOCK_GAP();
     __delay_us(BULK_RX_BYTE_GAP_US);
 }
 
@@ -640,6 +643,7 @@ static bool bulk_run_send(void)
         /* Start the wire first, then spend its four-microsecond shift time on
          * CRC work.  Direct register access avoids two calls, a pointer
          * argument and a 16-bit timeout setup on every payload byte. */
+        RT_CLOCK_GAP();
         SPI2TXB = value;
 #if !IOC_BULK_CRC_BYPASS
         crc = sio_link_crc16_update(crc, value);

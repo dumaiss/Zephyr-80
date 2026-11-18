@@ -1,3 +1,4 @@
+#include "rt_clock.h"
 #include <xc.h>
 #include <stdint.h>
 #include <stdbool.h>
@@ -113,6 +114,7 @@ static void platform_init(void)
     HOST_NMI_LAT  = HOST_NMI_IDLE;
     HOST_NMI_TRIS = 1;
     HOST_NMI_WPU  = 1;
+    rt_clock_init();          /* PWM1 stopped: /NMI stays as above */
 
     /* /PWR_OFF was taken to its idle level above, deliberately early.
      * /SHUTDOWN_RQ is set up by power_init(); it is an input and nothing is
