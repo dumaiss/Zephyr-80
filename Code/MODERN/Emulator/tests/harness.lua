@@ -40,7 +40,9 @@ H.program = H.cpu.spaces["program"]
 H.io = H.cpu.spaces["io"]
 
 local done, waiting_for, body = false, nil, nil
-local latch_item = emu.item(machine.devices[":"].items["0/m_latch"])
+-- The memory state the diagnostics print: Mk1's latch, or Mk2's control register.
+local memory_item_name = machine.devices[":"].items["0/m_latch"] and "latch" or "map-control"
+local memory_item = emu.item(machine.devices[":"].items["0/m_latch"] or machine.devices[":"].items["0/m_mapper.control"])
 
 function H.now()
     return machine.time:as_double()
@@ -949,8 +951,8 @@ local function diagnostics()
     local state = H.cpu.state
     print(string.format("DIAG case %s", H.case))
     print(string.format("DIAG emulated %.6f s", H.now()))
-    print(string.format("DIAG PC %04X SP %04X I %02X latch %02X", state["PC"].value, state["SP"].value,
-        state["I"].value, latch_item:read(0)))
+    print(string.format("DIAG PC %04X SP %04X I %02X %s %02X", state["PC"].value, state["SP"].value,
+        state["I"].value, memory_item_name, memory_item:read(0)))
     print(string.format("DIAG waiting for %s", waiting_for or "nothing"))
     print(string.format("DIAG vdp %s", V.mode()))
     if C.glyphs then

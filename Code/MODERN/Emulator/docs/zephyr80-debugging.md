@@ -72,6 +72,8 @@ instruction. `konaos.bpclear([record])` removes one or all.
 board decoder (`zephyr80_map::decode`) applied to logical address `a` and the
 current latch, giving SRAM `bank << 16 | a`, or 80000h plus the flash address in
 mode 00. It reads nothing, so it moves no latch and clears no device status.
+On `zephyr80mk2` it is the mapper's physical address instead (ROM 00000h–7FFFFh,
+SRAM 80000h–FFFFFh), and `konaos.translate` names the device ([Mk2](zephyr80-mk2.md#debugger-and-plugin)).
 Any debugger expression can use it (`bpset 8000,phys(pc)==58000`). The
 condition is why a far segment's code and the home zone at the same logical
 address, or another program's code there, never trigger each other's

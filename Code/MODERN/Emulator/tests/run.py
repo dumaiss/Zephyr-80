@@ -42,6 +42,7 @@ import ioc_timing  # noqa: E402
 import keyboard  # noqa: E402
 import mame_args  # noqa: E402
 import memory_flash  # noqa: E402
+import mk2_machine  # noqa: E402
 import mouse_controllers  # noqa: E402
 import sio1_lanes  # noqa: E402
 import sound  # noqa: E402
@@ -82,6 +83,8 @@ INPUTS = {
 CASES = {
     "memory-flash": dict(kind="suite", module=memory_flash, inputs=("konaos", "zsdos"),
                          about="Rev 13 decode, flash image device and both guests' reset copies (12 probes)"),
+    "mk2-machine": dict(kind="suite", module=mk2_machine, inputs=(),
+                        about="zephyr80mk2, the LS612 DAT machine: reset and pass mode, every entry and bank through the CPU's handlers, the 16-bit port decode, the other devices, a guest programming the mapper with real OUT/OUTI/OTIR, save state, debugger and plugin translation (7 probes)"),
     "clocks-irqs": dict(kind="suite", module=clocks_irqs, inputs=("konaos", "zsdos"),
                         about="CTC selection and clocks, baud, /INT composition, daisy, V9958 latch/NMI (11 probes)"),
     "serial-boot": dict(kind="lua", script="serial.lua", inputs=("serial",), deadline=120, wall=240, pty=True,

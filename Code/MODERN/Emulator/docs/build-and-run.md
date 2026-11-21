@@ -226,6 +226,9 @@ available in the supplied HDL tree; fixture provenance is in
 `tests/fixtures/rev13-provenance.json`. MAME results are not physical-board
 acceptance.
 
+The `zephyr80mk2` machine replaces this decode with the Mk2 page mapper and
+keeps every other device ([Mk2 machine](zephyr80-mk2.md)).
+
 ## Clocks and interrupts
 
 Electrical evidence is the native KiCad netlist (`kicad-cli sch export netlist`)

@@ -17,7 +17,7 @@ python3 tests/run.py --mame ./mame/mamepbitzd \
 | Option | Meaning |
 |---|---|
 | `--mame PATH` | the MAME binary (`mame/mamepbitzd` debug or `mame/mamepbitz` release) |
-| `--case CASE` | repeatable; `acceptance` is the [acceptance group](#acceptance); a repeated case runs again into `CASE-2`, ...; `CASE:PROBE` runs one probe of `memory-flash`, `clocks-irqs`, `sio1-lanes`, `ioc-core`, `card-image`, `card-directory`, `cpm-volumes`, `keyboard`, `terminal-apps`, `mouse-controllers`, `sound`, `audio-playback`, `v9958`, `graphics-apps`, `debug-symbols`, `sdk-run`, `save-restore`, `bundle`, `hwtest`, `zsdos-drives`, `zexdoc` or `zexall` |
+| `--case CASE` | repeatable; `acceptance` is the [acceptance group](#acceptance); a repeated case runs again into `CASE-2`, ...; `CASE:PROBE` runs one probe of `memory-flash`, `mk2-machine`, `clocks-irqs`, `sio1-lanes`, `ioc-core`, `card-image`, `card-directory`, `cpm-volumes`, `keyboard`, `terminal-apps`, `mouse-controllers`, `sound`, `audio-playback`, `v9958`, `graphics-apps`, `debug-symbols`, `sdk-run`, `save-restore`, `bundle`, `hwtest`, `zsdos-drives`, `zexdoc` or `zexall` |
 | `--list` | the cases, what each proves and the inputs it needs |
 | `--konaos-root`, `--zephyr-root` | the ZephyrOS and Zephyr-80 checkouts the inputs come from |
 | `--output DIR` | result directory, default `tests/output/run` (ignored by Git) |
@@ -28,6 +28,7 @@ python3 tests/run.py --mame ./mame/mamepbitzd \
 | Case | Input | Proof |
 |---|---|---|
 | `memory-flash` | `konaos`, `zsdos` | the twelve [memory and flash probes](#memory-and-flash-probes) |
+| `mk2-machine` | none (the probe program) | the seven [Mk2 probes](#mk2-machine) of the `zephyr80mk2` machine: reset and pass mode, every entry and bank through the CPU's handlers, the 16-bit port decode, the other devices, a guest driving the mapper with real Z80 `OUT`/`OUTI`/`OTIR`, save state, the debugger and the plugin |
 | `clocks-irqs` | `konaos`, `zsdos` | the eleven [clock and interrupt probes](#clock-and-interrupt-probes) |
 | `serial-boot` | `serial` | SIO0/B: host sync, the banner, `console: driver OK`, the shell prompt, `pwd` answered `/system`, the prompt again |
 | `timer` | `serial` | `/system/timer.exe` on the guest's CTC tick (below) |
@@ -245,6 +246,40 @@ Guest copy references: KonaOS `boot/shadow_copy.asm` (page 0→bank 0 and page
 and physical-board behavior are outside these probes. No electrical flash
 programming, PLD delay, permission-denied or mid-read I/O fault injection is
 claimed.
+
+## Mk2 machine
+
+The `mk2-machine` case runs the `zephyr80mk2` machine ([Mk2](../docs/zephyr80-mk2.md))
+through MAME's own handlers, one MAME process per probe, with the `memory-flash`
+style of image (a pattern in every ROM page). The expectations are written
+from the architecture's tables, never from the model under test:
+`fixtures/mk2.txt` (`mk2_fixture.py`: 3840 translations and 1804 port writes,
+`--check` verifies it) and, for the guest, stage lists written out in
+`mk2_machine.py`. The entries and the control register are read from the
+machine's saved state, because no mapper port reads back.
+
+```sh
+python3 tests/mk2_fixture.py --check
+c++ -std=c++17 -Wall -Wextra -Werror -I mame/src/osd -I mame/src/mame/pbitz \
+  tests/mk2_selftest.cpp -o tests/output/mk2_selftest
+tests/output/mk2_selftest tests/fixtures/mk2.txt
+```
+
+The standalone self-test builds the shared mapper header and checks the
+fixture's translations, 4096 reset patterns (16 distinct pages, a different
+pattern every reset), pass mode, the write masks and all 128 pages.
+
+| Probe | Proof |
+|---|---|
+| `reset` | the power-on entries (16 distinct, 7-bit), system bank, pass mode and the first 64 KiB of ROM at every address; four soft resets each with a new pattern and the programmed map gone; every mapper port reads FFh at seven high address bytes |
+| `translate` | the fixture's 3840 translations through the CPU's program reads and writes: every page number, both banks, pass mode; an SRAM write lands at the physical page, a ROM write changes nothing and reaches no SRAM offset (the logical address, the physical address's offset), and the whole SRAM equals its known contents afterwards |
+| `ports` | the fixture's 1804 I/O writes (low bytes 00h–1Fh and nine others, eleven high bytes, four values): A15 = 0 writes the entry, A15 = 1 with low byte 0Fh the control, A14–A8 alias, nothing else changes any entry or the control |
+| `peripherals` | V9958 VRAM writes through seven high address bytes land in VRAM and the controller latches read alike at every high byte: the other devices decode the low byte only |
+| `guest` | the probe image boots in pass mode and runs nine stages of real `OUT (n),A` (A on A15–A8), `OUT (C),A` (B), `OUTI`/`OTIR` (the decremented B) and `IN`; a tap on an unmapped port snapshots the entries and control at each stage, equal to the hand-written expectation; data through both banks and the common page, ROM writes ignored, the mapper ports reading FFh, and the rest of the 512 KiB SRAM unchanged |
+| `state` | two processes: one programs sixteen entries, the working bank and mapped mode and saves; the next restores them and reads the eight windows through the restored map |
+| `plugin` | under `-debug -plugin konaos`: `konaos.translate` (the machine's `phys()`) agrees with the fixture on 240 samples, `here`, `sram` by physical address, and the Mk1 bank functions refuse |
+
+The Mk1 probes and the `zephyr80` machine are unchanged by this case.
 
 ## Clock and interrupt probes
 

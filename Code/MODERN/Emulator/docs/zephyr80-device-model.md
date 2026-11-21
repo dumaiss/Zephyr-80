@@ -15,6 +15,7 @@ right and the emulator is wrong.
 |---|---|---|---|
 | CPU | stock `Z80` at 10 MHz | `zephyr80.cpp` | this page |
 | Memory decode, latch | Rev 13 `MEM_DECODER.pld`, `zephyr80_map::decode` | `zephyr80_map.h`, `zephyr80.cpp` | [build and run](build-and-run.md#memory-decode) |
+| Memory mapper (`zephyr80mk2`) | 74LS612 DAT of the proposed Mk2: 16 entries, system/working bank, pass mode; replaces the latch | `zephyr80_mk2_map.h`, `zephyr80.cpp` | [Mk2](zephyr80-mk2.md) |
 | Flash | `-flash` image device, read-only, up to 512 KiB | `zephyr80_flash.*` | [build and run](build-and-run.md#images-and-operation) |
 | SRAM | 512 KiB, the `sram` share | `zephyr80.cpp` | [debugging](zephyr80-debugging.md#physical-memory) |
 | CTC, SIO0 | stock `Z80CTC`, `Z80SIO`; RS232 slots on SIO0/B | `zephyr80.cpp` | [build and run](build-and-run.md#clocks-and-interrupts) |
@@ -56,6 +57,7 @@ Question numbers refer to the owner question list (`ZephyrOS/work/MAME-OWNER-QUE
 | `/WAIT` states (the LunchCrema WAIT generator, the V9958's own `/WAIT`) | not modelled | by design: they fix board timing margins; the CPU is never held by a VDP access (question 17). The PSG READY stretch is modelled (below) |
 | `LD A,I` / `LD A,R` IFF2 after an interrupt (the Z84C0020 erratum) | not modelled | board only: MAME's core returns IFF2; guests that repeat every IFF read are checked on the board |
 | Memory decode, latch, mirrors, reset | copied | `MEM_DECODER.pld` Rev 13 equations; 8192 mappings checked against them and the KonaOS simulator's `MemoryDecoder(13)`; no WinCUPL vectors exist in the HDL tree. PLD propagation not modelled |
+| Mk2 memory mapper | architecture, not a part | KonaOS architecture 2.7 tables (translation, ports `00h`–`0Fh` with A15, control at `800Fh`, pass mode); no PLD, pin or timing is frozen. 3840 translations and 1804 port writes checked against a fixture written from the tables; real Z80 `OUT`/`OUTI`/`OTIR` drive the guest probe ([Mk2](zephyr80-mk2.md)). Not modelled: LS612 timing, mapper readback |
 | Flash | copied (capacity, decode) | any image of 1–524288 bytes, FFh padding; programming commands and timing not modelled |
 | CTC channel order and trigger clocks | copied | IO board netlist: channel = A0·2 + A1; 1.8432 / 3.6864 / 7.3728 / 7.3728 MHz from the 14.7456 MHz 74HC4040 chain. Trigger edge polarity and divider phase not modelled |
 | CTC and SIO0 registers | stock | MAME `z80ctc`, `z80sio`; SIO0/B 115200 from `CLK_1M8432`, SIO0/A on TO0 |
