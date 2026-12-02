@@ -42,6 +42,7 @@ import ioc_timing  # noqa: E402
 import keyboard  # noqa: E402
 import mame_args  # noqa: E402
 import memory_flash  # noqa: E402
+import mk2_konaos  # noqa: E402
 import mk2_machine  # noqa: E402
 import mouse_controllers  # noqa: E402
 import sio1_lanes  # noqa: E402
@@ -70,6 +71,10 @@ INPUTS = {
     "zvg": ("konaos", "tests/snd/fixtures/NIGHT.ZVG", "tracked file"),
     "wraps": ("konaos", "tests/snd/fixtures/wraps.zvg", "tracked file"),
     "sdk": ("konaos", "build/kos-sdk-{sdk_version}.tar.gz", "make -C {root} sdk"),
+    "mk2": ("konaos", "build-mk2/konaos-mk2.bin", "make -C {root} BOARD=mk2"),
+    "mk2place": ("konaos", "build-mk2/sys/user/placetest.exe", "make -C {root} BOARD=mk2"),
+    "mk2sdk": ("konaos", "build-mk2/sys/kos-sdk-{sdk_version}-mk2.tar.gz", "make -C {root} sdk BOARD=mk2"),
+    "pcmplay": ("konaos", "UserSoftware/PCMPlay/Makefile", "tracked file (PCMPlay's sources beside it)"),
     "hwtest": ("konaos", "build/user/hwtest.exe", "make -C {root} build/konaos.bin (the store's /system/hwtest.exe)"),
     "zexall": ("zephyr", "Code/MODERN/Emulator/mame/src/zexall/zexall.h", "tracked file of the MAME checkout"),
     "zexdoc": ("zephyr", "Code/HOST/Software/disk1/0/zexdoc.com",
@@ -85,6 +90,10 @@ CASES = {
                          about="Rev 13 decode, flash image device and both guests' reset copies (12 probes)"),
     "mk2-machine": dict(kind="suite", module=mk2_machine, inputs=(),
                         about="zephyr80mk2, the LS612 DAT machine: reset and pass mode, every entry and bank through the CPU's handlers, the 16-bit port decode, the other devices, a guest programming the mapper with real OUT/OUTI/OTIR, save state, debugger and plugin translation (7 probes)"),
+    "mk2-konaos": dict(kind="suite", module=mk2_konaos, inputs=("mk2", "mk2place", "mk2sdk", "pcmplay"),
+                       probes=mk2_konaos.PROBES["mk2-konaos"],
+                       call=lambda mame, inputs, out, sub: mk2_konaos.run("mk2-konaos", mame, inputs, out, sub),
+                       about="the KonaOS Mk2 production image on zephyr80mk2 with a card folder: the shell's prompt over pass-mode boot, placetest's far calls, PCMPlay built with the Mk2 SDK on the real-time interrupt, `reboot` through the IO controller back to pass mode and the second boot's prompt (1 probe)"),
     "clocks-irqs": dict(kind="suite", module=clocks_irqs, inputs=("konaos", "zsdos"),
                         about="CTC selection and clocks, baud, /INT composition, daisy, V9958 latch/NMI (11 probes)"),
     "serial-boot": dict(kind="lua", script="serial.lua", inputs=("serial",), deadline=120, wall=240, pty=True,
