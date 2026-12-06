@@ -1,13 +1,13 @@
 // license:BSD-3-Clause
 // copyright-holders:Kitamura
-// TEST-ONLY: standalone self-test of the Mk2 mapper header against the
-// fixture written from the architecture tables (tests/mk2_fixture.py).
+// TEST-ONLY: standalone self-test of the mapper header against the
+// fixture written from the architecture tables (tests/dat_fixture.py).
 #include "osdcomm.h"
 using osd::u8;
 using osd::u16;
 using osd::u32;
 using osd::u64;
-#include "zephyr80_mk2_map.h"
+#include "zephyr80_dat.h"
 #include <fstream>
 #include <iostream>
 #include <set>
@@ -26,7 +26,7 @@ int fail(char const *what, unsigned detail)
 
 int main(int argc, char **argv)
 {
-	using namespace zephyr80_mk2_map;
+	using namespace zephyr80_dat;
 	if (argc != 2)
 		return 2;
 	std::ifstream fixture(argv[1]);
@@ -109,5 +109,5 @@ int main(int argc, char **argv)
 		if (got.rom != (page < 0x40) || got.address != ((page << 13) | 0x1fff))
 			return fail("page", page);
 	}
-	std::cout << "PASS Mk2 mapper self-test: " << maps << " fixture translations, 4096 reset patterns, pass mode, write masks, 128 pages\n";
+	std::cout << "PASS mapper self-test: " << maps << " fixture translations, 4096 reset patterns, pass mode, write masks, 128 pages\n";
 }

@@ -1,36 +1,4 @@
-"""Developer-tool cases of tests/run.py: `debug-symbols`, `sdk-run`, `save-restore`.
-
-Every case unpacks the KonaOS SDK tarball (`make sdk` in the KonaOS checkout)
-into its own directory and builds the fixtures with it: tests/sdk/bankbp (a
-placed program whose home zone and far segment 1 both start at 8000h) and
-tests/sdk/savework (card reads and writes, the timer, the console, PSG writes).
-
-`debug-symbols`: the konaos plugin (mame/plugins/konaos) under `-debug
--debugger none`.  `banks` loads konaos.map, bankbp's and the template hello's
-maps, checks the diagnostics and ambiguity rules, sets bank-aware breakpoints
-on home_step and far_step and runs bankbp from a card folder: the stops come
-home/far three times each, at 8000h, in two banks, the far ones with the
-mode-10 aperture open; a plain breakpoint at 8000h stops six times; the SRAM
-share, the debugger's `dump` of it and VRAM read other banks without moving
-the latch or the VDP status.  `timing` runs the same program without the
-debugger, with it, and with the two breakpoints, for the debugger's cost.
-
-`sdk-run`: the SDK's `make run` from a directory whose path holds spaces,
-with the MAME binary, the image and the card folder at paths with spaces:
-`run` (the template), `names` (examples/files with arguments and an asset),
-`no-mame` (an ordinary build with no emulator anywhere, and the run target's
-errors for a missing binary, image and plugin).
-
-`save-restore`: savework on the production image from a card image (`image`)
-and a card folder (`folder`).  One run saves five states (idle at the prompt;
-mid-command; mid-bulk, loading the program; mid-write, a block on its way to
-the open OUTPUT.BIN; active: timer, console and PSG) and copies the card at
-each save instant (the pre-save notifier); then every state is restored in a
-fresh process onto a copy of its card and must finish exactly as the saving
-run did: the line state at the first frame after the save, every PSG write,
-VRAM, the VDP registers, the screen, the end time and the card's final
-contents.  The image case also restores onto a changed card and with a changed
-flash image, the folder case onto a changed folder: each must be refused."""
+"""SDK launcher and save/restore integration probes."""
 import hashlib
 import json
 import os
@@ -47,7 +15,6 @@ import mame_args
 
 HERE = Path(__file__).resolve().parent
 PROBES = {
-    "debug-symbols": ("banks", "timing"),
     "sdk-run": ("run", "names", "no-mame"),
     "save-restore": ("image", "folder"),
 }
@@ -130,66 +97,6 @@ def mame_run(mame, image, case_dir, body, deadline, wall, extra=(), env=None, st
 def record(case, ok, code, log, command, start, info=None):
     return {"case": case, "pass": ok, "exit": code, "wall_seconds": round(time.monotonic() - start, 3),
             "log": log, "command": command, **(info or {})}
-
-
-# debug-symbols ----------------------------------------------------------------------
-
-def setup_debug(inputs, case_dir):
-    sdk = unpack_sdk(inputs["sdk"], case_dir / "sdk tree")
-    bankbp = build_fixture("bankbp", sdk)
-    code, log = make(sdk / "template")
-    if code:
-        raise RuntimeError("building the SDK template failed:\n" + log)
-    card = case_dir / "card"
-    card.mkdir(exist_ok=True)
-    shutil.copyfile(bankbp.parent / "bankbp.exe", card / "BANKBP.EXE")
-    # A placement naming a home area the map lacks.
-    bad = case_dir / "badplace"
-    if bad.exists():
-        shutil.rmtree(bad)
-    shutil.copytree(bankbp, bad / "badplace")
-    (bad / "badplace/bankbp.map").rename(bad / "badplace/badplace.map")
-    (bad / "badplace/bankbp.json").rename(bad / "badplace/badplace.json")
-    placement = json.loads((bad / "badplace/place/placement.json").read_text())
-    placement["home_area"] = "_ZMISSING"
-    (bad / "badplace/place/placement.json").write_text(json.dumps(placement))
-    env = {"DEV_OSMAP": str(inputs["konaos"].parent / "konaos.map"), "DEV_BANKBP_MAP": str(bankbp / "bankbp.map"),
-           "DEV_HELLO_MAP": str(sdk / "template/build/user/hello/hello.map"),
-           "DEV_BAD_MAP": str(bad / "badplace/badplace.map")}
-    return env, card, bankbp
-
-
-def run_debug(probe, mame, inputs, case_dir):
-    start = time.monotonic()
-    env, card, bankbp = setup_debug(inputs, case_dir)
-    exe = (bankbp.parent / "bankbp.exe").read_bytes()
-    info = {"bankbp_sha256": sha(exe)}
-    if probe == "banks":
-        ok, code, log, command, _ = mame_run(mame, inputs["konaos"], case_dir / "run", "debug-banks", 60, 300,
-                                             extra=("-carddir", str(card)), env=env, debug=True)
-        return record(probe, ok, code, log, command, start, info)
-    # timing: no debugger, the debugger, the debugger with two breakpoints.
-    rows, logs, ok_all, code_all = [], "", True, 0
-    for label, debug, breaks in (("plain", False, "0"), ("debug", True, "0"), ("breaks", True, "1")):
-        ok, code, log, command, wall = mame_run(mame, inputs["konaos"], case_dir / label, "debug-timing", 60, 300,
-                                                extra=("-carddir", str(card)), env=dict(env, DEV_BREAKS=breaks), debug=debug)
-        logs += f"== {label}\n{log}"
-        ok_all, code_all = ok_all and ok, code_all or code
-        m = re.search(r"OUT TIMING debug=(\d) breaks=(\d) emulated=([\d.]+) wall=([\d.]+) stops=(\d+)", log)
-        if m:
-            rows.append({"run": label, "emulated": float(m.group(3)), "wall": float(m.group(4)), "stops": int(m.group(5)),
-                         "process_wall": round(wall, 3)})
-        else:
-            ok_all = False
-    if len(rows) == 3:
-        base = rows[0]["wall"] / rows[0]["emulated"]
-        for r in rows:
-            r["wall_per_emulated"] = round(r["wall"] / r["emulated"], 4)
-            r["relative"] = round(r["wall_per_emulated"] / base, 3)
-        ok_all = ok_all and rows[2]["stops"] == 6 and rows[1]["stops"] == 0
-        logs += "TIMING " + json.dumps(rows) + "\n"
-    info["timing"] = rows
-    return record(probe, ok_all, code_all, logs, None, start, info)
 
 
 # sdk-run ----------------------------------------------------------------------------
@@ -458,9 +365,7 @@ def run(case, mame, inputs, output, cases=None):
             shutil.rmtree(case_dir)
         case_dir.mkdir(parents=True)
         try:
-            if case == "debug-symbols":
-                r = run_debug(probe, mame, inputs, case_dir)
-            elif case == "sdk-run":
+            if case == "sdk-run":
                 r = run_sdk(probe, mame, inputs, case_dir)
             else:
                 r = run_save(probe, mame, inputs, case_dir)

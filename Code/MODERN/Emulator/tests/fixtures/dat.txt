@@ -1,4 +1,4 @@
-# Zephyr-80 Mk2 mapper fixture, written from architecture 2.7.2 and 2.7.4 by tests/mk2_fixture.py.
+# Zephyr-80 mapper fixture, written from architecture 2.7.2 and 2.7.4 by tests/dat_fixture.py.
 # MAP e0..e15 control logical device physical | PORT port value effect index (hex)
 MAP 40 41 42 43 44 45 46 47 48 49 4a 4b 4c 4d 4e 4f 0 1000 rom 01000
 MAP 40 41 42 43 44 45 46 47 48 49 4a 4b 4c 4d 4e 4f 0 0001 rom 00001

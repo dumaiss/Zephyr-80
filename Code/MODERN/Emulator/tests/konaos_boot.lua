@@ -1,6 +1,6 @@
 -- license:BSD-3-Clause
--- The `mk2-konaos` case (tests/mk2_konaos.py): the KonaOS Mk2 production
--- image on zephyr80mk2, its V9958/HID console driven by keys and read off
+-- The `konaos-boot` case (tests/konaos_boot.py): the KonaOS production
+-- image on zephyr80, its V9958/HID console driven by keys and read off
 -- the screen.  Runs under harness.lua.
 local H = harness
 local C = H.vdp.console
@@ -16,7 +16,7 @@ local control = emu.item(H.machine.devices[":"].items["0/m_mapper.control"])
 -- pass mode on the system bank (00h) and enable mapping there (02h).
 local resets, boots = 0, {}
 H.keep(emu.add_machine_reset_notifier(function() resets = resets + 1 end))
-H.keep(H.io:install_write_tap(0x800f, 0x800f, "mk2-control", function(_, data)
+H.keep(H.io:install_write_tap(0x800f, 0x800f, "dat-control", function(_, data)
     local before = control:read(0)
     if before & 0x02 == 0 then
         boots[#boots + 1] = { resets = resets, before = before, value = data & 0xff, t = H.now() }
@@ -62,7 +62,7 @@ local function run(line, expect, timeout, what)
     end, timeout, what)
 end
 
-H.case_body("mk2-konaos", function()
+H.case_body("konaos-boot", function()
     local notes = {}
     local _, _, t = C.wait(P, 40, "the KonaOS shell prompt on the card root")
     check_boot(1)
@@ -70,18 +70,10 @@ H.case_body("mk2-konaos", function()
     shot("prompt")
     notes[#notes + 1] = string.format("boot 1: control 02h over pass mode, prompt %.3f s", t)
 
-    run("echo mk2 shell", "mk2 shell", 5, "echo's answer")
-    run("/fs/place.exe", "placetest PASS", 30, "placetest's verdict")
-    for _, line in ipairs({ "place: home to far1 ok", "place: far1 to far2 and home ok",
-                            "place: handler while far1 runs ok" }) do
-        H.check(C.find(line), "placetest line missing: %s", line)
-    end
-    shot("placetest")
-    notes[#notes + 1] = "placetest PASS (home, far 1, far 2, resident, handler in far code)"
-
+    run("echo konaos shell", "konaos shell", 5, "echo's answer")
     local t0 = H.now()
     run("/fs/pcmplay.exe /fs/t.pcm", "Playback complete.", 30, "PCMPlay's end")
-    H.check(C.find("Title: Mk2 tone"), "PCMPlay printed no title")
+    H.check(C.find("Title: tone"), "PCMPlay printed no title")
     H.check(C.find("underruns 0"), "PCMPlay reported underruns")
     shot("pcmplay")
     notes[#notes + 1] = string.format("PCMPlay complete, underruns 0, %.3f s", H.now() - t0)

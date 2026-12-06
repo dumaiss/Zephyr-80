@@ -41,9 +41,8 @@ import ioc_core  # noqa: E402
 import ioc_timing  # noqa: E402
 import keyboard  # noqa: E402
 import mame_args  # noqa: E402
-import memory_flash  # noqa: E402
-import mk2_konaos  # noqa: E402
-import mk2_machine  # noqa: E402
+import konaos_boot  # noqa: E402
+import dat_machine  # noqa: E402
 import mouse_controllers  # noqa: E402
 import sio1_lanes  # noqa: E402
 import sound  # noqa: E402
@@ -58,24 +57,21 @@ INPUTS = {
                "make -C {root} console-serial-selftest"),
     "kedit": ("konaos", "UserSoftware/KonaEdit/build/user/kedit.exe", "make -C {root}/UserSoftware/KonaEdit"),
     "kc": ("konaos", "UserSoftware/KonaCommander/build/user/kc.exe", "make -C {root}/UserSoftware/KonaCommander"),
-    "gfxmouse": ("konaos", "build/user/gfx_mouse.exe", "make -C {root} build/user/gfx_mouse.exe"),
-    "mouse": ("konaos", "build/user/mouse.exe", "make -C {root} build/konaos.bin (the store's /system/mouse.exe)"),
-    "joy": ("konaos", "build/user/joy.exe", "make -C {root} build/konaos.bin (the store's /system/joy.exe)"),
-    "gfxtest": ("konaos", "build/user/gfxtest.exe", "make -C {root} build/user/gfxtest.exe"),
+    "gfxmouse": ("konaos", "build/sys/user/gfx_mouse.exe", "make -C {root} build/user/gfx_mouse.exe"),
+    "mouse": ("konaos", "build/sys/user/mouse.exe", "make -C {root} build/konaos.bin (the store's /system/mouse.exe)"),
+    "joy": ("konaos", "build/sys/user/joy.exe", "make -C {root} build/konaos.bin (the store's /system/joy.exe)"),
+    "gfxtest": ("konaos", "build/sys/user/gfxtest.exe", "make -C {root} build/user/gfxtest.exe"),
     "gfxdemo": ("konaos", "UserSoftware/GfxDemo/build/user/gfxdemo.exe", "make -C {root}/UserSoftware/GfxDemo"),
-    "iobench": ("konaos", "build/user/iobench.exe", "make -C {root} build/user/iobench.exe"),
-    "sndtest": ("konaos", "build/user/sndtest.exe", "make -C {root} build/user/sndtest.exe"),
+    "iobench": ("konaos", "build/sys/user/iobench.exe", "make -C {root} build/user/iobench.exe"),
+    "sndtest": ("konaos", "build/sys/user/sndtest.exe", "make -C {root} build/user/sndtest.exe"),
     "sntview": ("konaos", "UserSoftware/SNTracker/build/user/sntview.exe", "make -C {root}/UserSoftware/SNTracker"),
     "vgmplay": ("konaos", "UserSoftware/VGMPlayer/build/user/vgmplay.exe", "make -C {root}/UserSoftware/VGMPlayer"),
     "ztr": ("konaos", "UserSoftware/SNTracker/songs/night-market.ztr", "tracked file"),
     "zvg": ("konaos", "tests/snd/fixtures/NIGHT.ZVG", "tracked file"),
     "wraps": ("konaos", "tests/snd/fixtures/wraps.zvg", "tracked file"),
-    "sdk": ("konaos", "build/kos-sdk-{sdk_version}.tar.gz", "make -C {root} sdk"),
-    "mk2": ("konaos", "build-mk2/konaos-mk2.bin", "make -C {root} BOARD=mk2"),
-    "mk2place": ("konaos", "build-mk2/sys/user/placetest.exe", "make -C {root} BOARD=mk2"),
-    "mk2sdk": ("konaos", "build-mk2/sys/kos-sdk-{sdk_version}-mk2.tar.gz", "make -C {root} sdk BOARD=mk2"),
+    "sdk": ("konaos", "build/sys/kos-sdk-{sdk_version}.tar.gz", "make -C {root} sdk "),
     "pcmplay": ("konaos", "UserSoftware/PCMPlay/Makefile", "tracked file (PCMPlay's sources beside it)"),
-    "hwtest": ("konaos", "build/user/hwtest.exe", "make -C {root} build/konaos.bin (the store's /system/hwtest.exe)"),
+    "hwtest": ("konaos", "build/sys/user/hwtest.exe", "make -C {root} build/konaos.bin (the store's /system/hwtest.exe)"),
     "zexall": ("zephyr", "Code/MODERN/Emulator/mame/src/zexall/zexall.h", "tracked file of the MAME checkout"),
     "zexdoc": ("zephyr", "Code/HOST/Software/disk1/0/zexdoc.com",
                "not in either checkout: obtain ZEXDOC.COM, Frank D. Cringle's Z80 documented-flags exerciser "
@@ -86,14 +82,12 @@ INPUTS = {
 # kind "suite": a probe module's run(); kind "lua": harness.lua with `script`.
 # deadline: emulated seconds (Lua); wall: host watchdog seconds.
 CASES = {
-    "memory-flash": dict(kind="suite", module=memory_flash, inputs=("konaos", "zsdos"),
-                         about="Rev 13 decode, flash image device and both guests' reset copies (12 probes)"),
-    "mk2-machine": dict(kind="suite", module=mk2_machine, inputs=(),
-                        about="zephyr80mk2, the LS612 DAT machine: reset and pass mode, every entry and bank through the CPU's handlers, the 16-bit port decode, the other devices, a guest programming the mapper with real OUT/OUTI/OTIR, save state, debugger and plugin translation (7 probes)"),
-    "mk2-konaos": dict(kind="suite", module=mk2_konaos, inputs=("mk2", "mk2place", "mk2sdk", "pcmplay"),
-                       probes=mk2_konaos.PROBES["mk2-konaos"],
-                       call=lambda mame, inputs, out, sub: mk2_konaos.run("mk2-konaos", mame, inputs, out, sub),
-                       about="the KonaOS Mk2 production image on zephyr80mk2 with a card folder: the shell's prompt over pass-mode boot, placetest's far calls, PCMPlay built with the Mk2 SDK on the real-time interrupt, `reboot` through the IO controller back to pass mode and the second boot's prompt (1 probe)"),
+    "dat-machine": dict(kind="suite", module=dat_machine, inputs=(),
+                        about="zephyr80, the LS612 DAT machine: reset and pass mode, every entry and bank through the CPU's handlers, the 16-bit port decode, the other devices, a guest programming the mapper with real OUT/OUTI/OTIR, save state, debugger and plugin translation (7 probes)"),
+    "konaos-boot": dict(kind="suite", module=konaos_boot, inputs=("konaos", "sdk", "pcmplay"),
+                       probes=konaos_boot.PROBES["konaos-boot"],
+                       call=lambda mame, inputs, out, sub: konaos_boot.run("konaos-boot", mame, inputs, out, sub),
+                       about="the KonaOS production image on zephyr80 with a card folder: the shell's prompt over pass-mode boot, PCMPlay built with the SDK on the real-time interrupt, `reboot` through the IO controller back to pass mode and the second boot's prompt (1 probe)"),
     "clocks-irqs": dict(kind="suite", module=clocks_irqs, inputs=("konaos", "zsdos"),
                         about="CTC selection and clocks, baud, /INT composition, daisy, V9958 latch/NMI (11 probes)"),
     "serial-boot": dict(kind="lua", script="serial.lua", inputs=("serial",), deadline=120, wall=240, pty=True,
@@ -153,9 +147,6 @@ CASES = {
                           about="gfxtest (every mode), GfxDemo and sntview from a card image on the production KonaOS image, observed on the VDP; iobench and sntview timing at the paced and fast IO controller settings (6 probes)"),
     "vdp-text": dict(kind="lua", script="vdp_text.lua", inputs=(), deadline=5, wall=60,
                      about="VDP observations: TEXT1/TEXT2/GRAPHIC1 text from VRAM, rendered pixels, a snapshot, bitmap refusal"),
-    "debug-symbols": dict(kind="suite", module=devtools, inputs=("konaos", "sdk"), probes=devtools.PROBES["debug-symbols"],
-                          call=lambda mame, inputs, out, sub: devtools.run("debug-symbols", mame, inputs, out, sub),
-                          about="the konaos plugin under -debug: map/placement diagnostics, ambiguity rules, bank-aware breakpoints on a placed program's home zone and far segment at 8000h (mode-10 aperture), physical SRAM/VRAM views; the debugger's cost (2 probes)"),
     "sdk-run": dict(kind="suite", module=devtools, inputs=("konaos", "sdk"), probes=devtools.PROBES["sdk-run"],
                     call=lambda mame, inputs, out, sub: devtools.run("sdk-run", mame, inputs, out, sub),
                     about="the standalone SDK's make run from a path with spaces: template to the program's output with a breakpoint, program choice, arguments and 8.3 assets, an ordinary build without MAME and the run target's errors (3 probes)"),
@@ -183,12 +174,12 @@ CASES = {
 # acceptance group leaves out `sio1-lanes`, which asserts paced timing, and
 # `ioc-timing`, which runs both modes itself.
 GROUPS = {
-    "acceptance": ("memory-flash", "clocks-irqs", "serial-boot", "timer", "serial-pty", "vdp-text",
+    "acceptance": ("dat-machine", "clocks-irqs", "serial-boot", "timer", "serial-pty", "vdp-text",
                    "sio1-lanes", "sio1-konaos", "sio1-zsdos", "ioc-core", "ioc-timing",
                    "card-image", "card-directory", "cpm-volumes", "zsdos-drives",
                    "keyboard", "konaos-video-boot", "zsdos-boot", "terminal-apps", "mouse-controllers", "hwtest",
                    "sound", "audio-playback", "v9958", "graphics-apps",
-                   "debug-symbols", "sdk-run", "save-restore", "zexall", "zexdoc"),
+                   "sdk-run", "save-restore", "zexall", "zexdoc"),
 }
 PACED_ONLY = ("sio1-lanes", "ioc-timing")
 # A group's optional cases run when their input is present; a missing input is reported

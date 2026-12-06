@@ -1,10 +1,10 @@
 -- license:BSD-3-Clause
--- Mk2 machine cases (tests/mk2_machine.py) under harness.lua: the
--- zephyr80mk2 machine's LS612 mapper, probed through MAME's program and I/O
+-- machine cases (tests/dat_machine.py) under harness.lua: the
+-- zephyr80 machine's LS612 mapper, probed through MAME's program and I/O
 -- handlers.  Entries and the control register are read from the machine's
 -- saved state (no mapper port reads back); translations through the CPU's
--- program accesses; the expected values are tests/fixtures/mk2.txt and, for
--- the guest, the stage list the runner writes (MK2_EXPECT).
+-- program accesses; the expected values are tests/fixtures/dat.txt and, for
+-- the guest, the stage list the runner writes (DAT_EXPECT).
 local H = harness
 local program, io_space = H.program, H.io
 
@@ -15,8 +15,8 @@ local function slurp(path)
     return data
 end
 
-local image = slurp(assert(os.getenv("MK2_IMAGE")))
-local fixture = assert(os.getenv("MK2_FIXTURE"))
+local image = slurp(assert(os.getenv("DAT_IMAGE")))
+local fixture = assert(os.getenv("DAT_FIXTURE"))
 local items = H.machine.devices[":"].items
 local entry_item = emu.item(items["0/m_mapper.entry"])
 local control_item = emu.item(items["0/m_mapper.control"])
@@ -252,7 +252,7 @@ H.case_body("peripherals", function()
             H.check(got == want, "IN %02X%02X read %02X, want %02X", hi, low, got, want)
         end
     end
-    -- The mapper's own ports are not reachable at the Mk1 latch's alias set.
+    -- Mapper registers require their decoded 16-bit port addresses.
     local before = entries()
     io_space:write_u8(0x5a05, 0x35)
     H.check(entries()[6] == 0x35 and control() == 0, "the entry write at 5A05h was not taken")
@@ -263,10 +263,10 @@ end)
 -- Guest program ---------------------------------------------------------------------
 
 H.case_body("guest", function()
-    local expect = dofile(assert(os.getenv("MK2_EXPECT")))
+    local expect = dofile(assert(os.getenv("DAT_EXPECT")))
     fill_sram()
     local snapshots = {}
-    H.keep(io_space:install_write_tap(0x0070, 0x0070, "mk2-stage", function(_, data)
+    H.keep(io_space:install_write_tap(0x0070, 0x0070, "dat-stage", function(_, data)
         snapshots[#snapshots + 1] = { stage = data, entries = entries(), control = control() }
     end))
     -- Restart the program with the SRAM in its known state.
@@ -345,17 +345,12 @@ H.case_body("plugin", function()
     -- phys(pc) is the same translation of the stopped PC; here() names it.
     local device, pa = P.translate("pc")
     H.check(P.here() == string.format("%05X: %s", pa, device), "here() reads %q", P.here())
-    -- The SRAM by physical address; Mk1 banks are refused.
+    -- SRAM reads use physical addresses.
     share:write_u8(0x1234, 0x6b)
     H.check(P.sram(SRAM_BASE + 0x1234) == 0x6b, "sram(80000h + 1234h) = %s", tostring(P.sram(SRAM_BASE + 0x1234)))
     H.check(#P.sram(SRAM_BASE + 0x1234, 4) == 4, "sram(addr, 4) length")
     local ok, err = pcall(P.sram, 0x1000)
-    H.check(not ok and tostring(err):find("not in the SRAM", 1, true), "sram(1000h) on Mk2: %s", tostring(err))
-    for name, call in pairs({ where = function() return P.where("x") end, locate = function() return P.locate("x") end,
-                              bp = function() return P.bp("x") end }) do
-        ok, err = pcall(call)
-        H.check(not ok and tostring(err):find("Mk1 banks", 1, true), "%s on Mk2: %s", name, tostring(err))
-    end
+    H.check(not ok and tostring(err):find("outside SRAM", 1, true), "sram(1000h) on: %s", tostring(err))
     return string.format("konaos.translate agrees with the fixture on %d samples through the machine's phys(); here, sram by "
-        .. "physical address; the Mk1 bank functions refuse", checked)
+        .. "physical address", checked)
 end)

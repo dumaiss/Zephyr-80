@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Derive the Zephyr-80 Mk2 mapper expectations from the architecture tables.
+"""Derive the Zephyr-80 mapper expectations from the architecture tables.
 
 The rules below are written out from KonaOS docs/architecture.md sections
 2.7.2 (translation, the register table) and 2.7.4 (programming: low ports
@@ -16,8 +16,8 @@ KonaOS simulator.  Rows:
         takes value & 7Fh), `control` (the control register takes value & 3)
         or `none` (nothing changes)
 
-    python3 tests/mk2_fixture.py           write tests/fixtures/mk2.txt
-    python3 tests/mk2_fixture.py --check   fail if the checked-in file is stale
+    python3 tests/dat_fixture.py           write tests/fixtures/dat.txt
+    python3 tests/dat_fixture.py --check   fail if the checked-in file is stale
 """
 import argparse
 import hashlib
@@ -25,7 +25,7 @@ from pathlib import Path
 import random
 
 HERE = Path(__file__).resolve().parent
-FIXTURE = HERE / "fixtures" / "mk2.txt"
+FIXTURE = HERE / "fixtures" / "dat.txt"
 
 
 def translate(entries, control, logical):
@@ -92,7 +92,7 @@ def port_rows():
 
 
 def build():
-    header = ("# Zephyr-80 Mk2 mapper fixture, written from architecture 2.7.2 and 2.7.4 by tests/mk2_fixture.py.\n"
+    header = ("# Zephyr-80 mapper fixture, written from architecture 2.7.2 and 2.7.4 by tests/dat_fixture.py.\n"
               "# MAP e0..e15 control logical device physical | PORT port value effect index (hex)\n")
     return (header + "".join(map_rows()) + "".join(port_rows())).encode()
 
@@ -108,7 +108,7 @@ def main():
         FIXTURE.write_bytes(data)
     maps = data.count(b"\nMAP ")
     ports = data.count(b"\nPORT ")
-    print(f"PASS Mk2 fixture: {maps} translations, {ports} port writes")
+    print(f"PASS fixture: {maps} translations, {ports} port writes")
     print(f"fixture sha256={hashlib.sha256(data).hexdigest()}")
 
 

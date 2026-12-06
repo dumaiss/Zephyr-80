@@ -198,36 +198,14 @@ results unchanged ([pacing](zephyr80-sio1-ioc.md#pacing--ioc_speed)):
 ./mamepbitzd zephyr80 -flash "$KONAOS_ROOT/build/konaos.bin" -card sd.img -ioc_speed fast
 ```
 
-## Memory decode
+## Memory translation
 
-The programmed `Code/HDL/WinCUPL/src/MEM_DECODER.pld` Rev 13 is authoritative.
-The 74HC273 latch is mirrored at ports 00h–0Fh (high I/O address byte ignored):
-Q=D2:D0, binary mode=D4:D3, P=D7:D5. Its masked mode values are
-00h/08h/10h/18h. Reset sets every latch bit to zero.
-
-| Binary mode | Latch mask | Reads | Writes |
-|---|---|---|---|
-| 00 | 00h | Flash page P, all 64 KiB | SRAM Q, all 64 KiB |
-| 01 | 08h | SRAM Q, all 64 KiB | Same SRAM mapping |
-| 10 | 10h | SRAM Q below E000h; bank 0 at E000h–FFFFh; if P≠0, 8000h–BFFFh selects bank 7−P | Same SRAM mapping |
-| 11 | 18h | 0000h–1FFFh: Q; 2000h–5FFFh: bank 7; 6000h–DFFFh: bank 7−P; E000h–FFFFh: bank 0 | Same SRAM mapping |
-
-Both chips contain eight 64 KiB banks/pages (512 KiB each). A0–A15 always
-retain the CPU address; only the chip and bank/page change. P=0 disables the
-mode-10 aperture and selects bank 7 in the mode-11 window. The shared
-`zephyr80_map::decode()` supplies read chip/physical address and SRAM write
-address to CPU handlers and debugger clients.
-
-The model covers the memory selects/address decode, not PLD propagation,
-board wiring/analog timing or flash programming commands. It checks against
-the source PLD's inverted output equations and the read-only KonaOS
-`tests/z80sim.py:MemoryDecoder` reference. No matching WinCUPL vectors are
-available in the supplied HDL tree; fixture provenance is in
-`tests/fixtures/rev13-provenance.json`. MAME results are not physical-board
-acceptance.
-
-The `zephyr80mk2` machine replaces this decode with the Mk2 page mapper and
-keeps every other device ([Mk2 machine](zephyr80-mk2.md)).
+The LS612 DAT maps eight 8 KiB logical pages through one of two contexts.
+Physical pages 00h–3Fh hold ROM and 40h–7Fh hold SRAM. Reset selects
+pass mode, exposing the first 64 KiB of ROM independently of DAT entries.
+See [memory translation](zephyr80-memory.md) for programming and debugger
+addresses. The model covers translation and port decoding; it does not
+model LS612 propagation delays or board wiring.
 
 ## Clocks and interrupts
 

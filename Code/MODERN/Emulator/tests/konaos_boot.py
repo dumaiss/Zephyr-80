@@ -1,21 +1,8 @@
-"""The `mk2-konaos` case of tests/run.py: KonaOS on the Mk2 machine.
+"""Boot KonaOS, run PCMPlay from the installed SDK, and reboot to the shell.
 
-The KonaOS Mk2 production image (`make BOARD=mk2`: build-mk2/konaos-mk2.bin)
-on `zephyr80mk2`, its V9958/HID console driven by keys and read off the
-screen (mk2_konaos.lua), with a card folder holding the Mk2 placement probe
-(build-mk2/sys/user/placetest.exe), PCMPlay built here from its sources
-(UserSoftware/PCMPlay) with the standalone Mk2 SDK, and a one-second
-16 kHz PCM file:
-
-  shell   boot to the card's prompt (the first control write after reset
-          finds pass mode), `echo`, placetest (far calls across two far
-          segments and a timer event in far code), PCMPlay on the
-          real-time interrupt to `Playback complete.` with no underruns,
-          `reboot` (the IO controller's reset command), the second boot's
-          first control write again over pass mode, its prompt and `echo`.
-
-The manifest records the command, the inputs and their hashes, the font's
-provenance and the PCMPlay build."""
+The probe observes pass-mode exit, keyboard commands, PCM completion without
+underruns, IOC reset, and the second shell prompt.
+"""
 import hashlib
 import json
 import os
@@ -32,9 +19,9 @@ import guest_font
 import mame_args
 
 HERE = Path(__file__).resolve().parent
-PROBES = {"mk2-konaos": ("shell",)}
+PROBES = {"konaos-boot": ("shell",)}
 
-RATE, SAMPLES, TITLE = 16000, 16000, b"Mk2 tone"
+RATE, SAMPLES, TITLE = 16000, 16000, b"tone"
 
 
 def sha(data):
@@ -51,11 +38,12 @@ def pcm(rate, samples, title):
 
 
 def build_pcmplay(sources, sdk, work):
-    """PCMPlay from its sources against the Mk2 SDK tarball, out of tree."""
+    """PCMPlay from its sources against the SDK tarball, out of tree."""
     player = work / "PCMPlay"
     if player.exists():
         shutil.rmtree(player)
     player.mkdir(parents=True)
+    shutil.copy(sources.parent / "sdk.mk", work / "sdk.mk")
     shutil.copy(sources / "Makefile", player)
     shutil.copytree(sources / "src", player / "src")
     with tarfile.open(sdk) as tar:
@@ -69,30 +57,30 @@ def build_pcmplay(sources, sdk, work):
 
 def run_shell(mame, inputs, case_dir):
     case_dir.mkdir(parents=True, exist_ok=True)
-    pcmplay, build_log, build = build_pcmplay(inputs["pcmplay"].parent, inputs["mk2sdk"], case_dir / "build")
+    pcmplay, build_log, build = build_pcmplay(inputs["pcmplay"].parent, inputs["sdk"], case_dir / "build")
     if pcmplay is None:
         return False, 1, build_log + "DIAG PCMPlay did not build\n", build, {}
     sample = pcm(RATE, SAMPLES, TITLE)
     card = case_dir / "card"
     if card.exists():
         shutil.rmtree(card)
-    tree = {"/PLACE.EXE": inputs["mk2place"].read_bytes(), "/PCMPLAY.EXE": pcmplay, "/T.PCM": sample}
+    tree = {"/PCMPLAY.EXE": pcmplay, "/T.PCM": sample}
     card_backends.fill_folder(card, tree)
     run_dir = case_dir / "run"
     run_dir.mkdir(parents=True, exist_ok=True)
     deadline, wall = 120, 400
-    image = inputs["mk2"]
-    command = [str(mame.resolve()), "zephyr80mk2", "-noreadconfig", "-skip_gameinfo", "-video", "none", "-sound", "none",
+    image = inputs["konaos"]
+    command = [str(mame.resolve()), "zephyr80", "-noreadconfig", "-skip_gameinfo", "-video", "none", "-sound", "none",
                "-nothrottle", "-seconds_to_run", str(deadline + 2),
                "-cfg_directory", str(run_dir / "cfg"), "-nvram_directory", str(run_dir / "nvram"),
                "-state_directory", str(run_dir / "sta"), "-snapshot_directory", str(run_dir / "snap"),
                "-flash", str(image), "-carddir", str(card),
                "-autoboot_script", str(HERE / "harness.lua"), "-autoboot_delay", "0", *mame_args.EXTRA]
-    environment = dict(os.environ, HARNESS_CASE="mk2-konaos", HARNESS_SCRIPT=str(HERE / "mk2_konaos.lua"),
+    environment = dict(os.environ, HARNESS_CASE="konaos-boot", HARNESS_SCRIPT=str(HERE / "konaos_boot.lua"),
                        HARNESS_DIR=str(run_dir), HARNESS_DEADLINE=str(deadline), HARNESS_PROMPT="/> ")
-    font = guest_font.write("konaos-mk2", Path(image), run_dir / "font.bin")
+    font = guest_font.write("konaos", Path(image), run_dir / "font.bin")
     environment["HARNESS_FONT"] = str(run_dir / "font.bin")
-    manifest = {"body": "mk2-konaos", "command": command,
+    manifest = {"body": "konaos-boot", "command": command,
                 "flash": {"path": str(image), "sha256": sha(Path(image).read_bytes())},
                 "card": {name: sha(data) for name, data in tree.items()}, "pcmplay_build": build, "font": font,
                 "limits": {"emulated_seconds": deadline, "wall_seconds": wall},
@@ -107,7 +95,7 @@ def run_shell(mame, inputs, case_dir):
         log = (exc.stdout or b"").decode(errors="replace") + f"\nWALL TIMEOUT after {wall} seconds; MAME killed\n"
     log = build_log + log + f"RUN wall {time.monotonic() - start:.3f} s\n"
     (run_dir / "mame.log").write_text(log)
-    verdicts = [line for line in log.splitlines() if re.match(r"(PASS|FAIL) harness mk2-konaos: ", line)]
+    verdicts = [line for line in log.splitlines() if re.match(r"(PASS|FAIL) harness konaos-boot: ", line)]
     ok = code == 0 and len(verdicts) == 1 and verdicts[0].startswith("PASS")
     return ok, code, log, command, {"card": str(card), "transcript": str(run_dir / "transcript.txt")}
 

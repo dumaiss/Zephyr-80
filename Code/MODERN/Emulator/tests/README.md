@@ -9,7 +9,7 @@ guest inputs, and nothing here is part of either OS's build or `make check`.
 ```sh
 python3 tests/run.py --list
 python3 tests/run.py --mame ./mame/mamepbitzd \
-  --case memory-flash --case clocks-irqs --case serial-boot --case timer \
+  --case dat-machine --case clocks-irqs --case serial-boot --case timer \
   --case sio1-lanes --case sio1-konaos --case sio1-zsdos \
   --konaos-root /path/to/ZephyrOS --zephyr-root /path/to/Zephyr-80
 ```
@@ -17,7 +17,7 @@ python3 tests/run.py --mame ./mame/mamepbitzd \
 | Option | Meaning |
 |---|---|
 | `--mame PATH` | the MAME binary (`mame/mamepbitzd` debug or `mame/mamepbitz` release) |
-| `--case CASE` | repeatable; `acceptance` is the [acceptance group](#acceptance); a repeated case runs again into `CASE-2`, ...; `CASE:PROBE` runs one probe of `memory-flash`, `mk2-machine`, `clocks-irqs`, `sio1-lanes`, `ioc-core`, `card-image`, `card-directory`, `cpm-volumes`, `keyboard`, `terminal-apps`, `mouse-controllers`, `sound`, `audio-playback`, `v9958`, `graphics-apps`, `debug-symbols`, `sdk-run`, `save-restore`, `bundle`, `hwtest`, `zsdos-drives`, `zexdoc` or `zexall` |
+| `--case CASE` | repeatable; `acceptance` is the [acceptance group](#acceptance); a repeated case runs again into `CASE-2`, ...; `CASE:PROBE` runs one probe of `dat-machine`, `dat-machine`, `clocks-irqs`, `sio1-lanes`, `ioc-core`, `card-image`, `card-directory`, `cpm-volumes`, `keyboard`, `terminal-apps`, `mouse-controllers`, `sound`, `audio-playback`, `v9958`, `graphics-apps`, `sdk-run`, `save-restore`, `bundle`, `hwtest`, `zsdos-drives`, `zexdoc` or `zexall` |
 | `--list` | the cases, what each proves and the inputs it needs |
 | `--konaos-root`, `--zephyr-root` | the ZephyrOS and Zephyr-80 checkouts the inputs come from |
 | `--output DIR` | result directory, default `tests/output/run` (ignored by Git) |
@@ -27,8 +27,7 @@ python3 tests/run.py --mame ./mame/mamepbitzd \
 
 | Case | Input | Proof |
 |---|---|---|
-| `memory-flash` | `konaos`, `zsdos` | the twelve [memory and flash probes](#memory-and-flash-probes) |
-| `mk2-machine` | none (the probe program) | the seven [Mk2 probes](#mk2-machine) of the `zephyr80mk2` machine: reset and pass mode, every entry and bank through the CPU's handlers, the 16-bit port decode, the other devices, a guest driving the mapper with real Z80 `OUT`/`OUTI`/`OTIR`, save state, the debugger and the plugin |
+| `dat-machine` | none (the probe program) | the seven [probes](#dat-machine) of the `zephyr80` machine: reset and pass mode, every entry and bank through the CPU's handlers, the 16-bit port decode, the other devices, a guest driving the mapper with real Z80 `OUT`/`OUTI`/`OTIR`, save state, the debugger and the plugin |
 | `clocks-irqs` | `konaos`, `zsdos` | the eleven [clock and interrupt probes](#clock-and-interrupt-probes) |
 | `serial-boot` | `serial` | SIO0/B: host sync, the banner, `console: driver OK`, the shell prompt, `pwd` answered `/system`, the prompt again |
 | `timer` | `serial` | `/system/timer.exe` on the guest's CTC tick (below) |
@@ -51,7 +50,6 @@ python3 tests/run.py --mame ./mame/mamepbitzd \
 | `v9958` | `konaos`, `zsdos` | the five [V9958 probes](#v9958-probes): the observers against known VRAM, the ports, the command engine, both guests' consoles |
 | `graphics-apps` | `konaos`, `gfxtest`, `gfxdemo`, `sntview`, `iobench`, `ztr` | the six [graphics program probes](#graphics-program-probes): gfxtest (every mode), GfxDemo and sntview observed on the VDP, iobench and sntview timing at both IO controller settings |
 | `vdp-text` | none (a DI/HALT image) | the VDP observations: TEXT1, TEXT2 and GRAPHIC1 text read from VRAM, rendered glyph pixels, a PNG snapshot, GRAPHIC6 refused |
-| `debug-symbols` | `konaos`, `sdk` | the two [developer-tool probes](#developer-tool-probes) of the `konaos` plugin under `-debug`: symbols, ambiguity, bank-aware breakpoints, physical views; the debugger's cost |
 | `sdk-run` | `konaos`, `sdk` | the three [developer-tool probes](#developer-tool-probes) of the SDK's `make run` from paths with spaces |
 | `save-restore` | `konaos`, `sdk` | the two [developer-tool probes](#developer-tool-probes): five save points on a card image and a card folder, each restored in a fresh process and compared with the saving run (with a mouse click and motion unread, the right button and two pads held: the HID module's and devices' input state equal at the save and after the restore, the controller ports equal at the end); changed media refused |
 | `bundle` | `konaos`, `sdk` | the [bundle probes](#bundle-probes): the release binary (`--mame mame/mamepbitz`) packed with `tools/bundle.py`, extracted to a path with spaces, started with `start.sh` to the card's prompt, and driven by the standalone SDK's `make run KOS_MAME=<bundle>` |
@@ -116,7 +114,7 @@ A change to the V9958, the screen or the observers is replayed with `v9958`, `gr
 `konaos-video-boot`, `zsdos-boot`, `keyboard`, `terminal-apps` and `audio-playback`.
 A change to save-state registration touches every device: replay `save-restore` with `serial-boot`,
 `konaos-video-boot`, `keyboard`, `terminal-apps`, `card-image`, `card-directory`, `cpm-volumes`, `ioc-timing`,
-`sound` and `v9958`. A change to the plugin or the SDK's run rule is replayed with `debug-symbols` and `sdk-run`.
+`sound` and `v9958`. A change to the plugin or the SDK's run rule is replayed with `dat-machine:plugin` and `sdk-run`.
 
 ## Serial harness
 
@@ -193,76 +191,21 @@ to a terminal, for example `picocom -b 115200 /dev/pts/N`. The prompt
 arrives a few seconds later. Its MAME directories are under
 `--output/interactive`; it stops after an hour or on Ctrl-C.
 
-## Memory and flash probes
+## DAT machine
 
-The runner's `memory-flash` case runs the media, decoder, reload and guest
-probes. The fixture check and the debug self-test run on their own:
-
-```sh
-python3 tests/decoder_fixture.py --check \
-  --zephyr-root /path/to/Zephyr-80 --konaos-root /path/to/ZephyrOS
-c++ -std=c++17 -DMAME_DEBUG -Wall -Wextra -Werror \
-  -I mame/src/osd -I mame/src/mame/pbitz \
-  tests/decoder_selftest.cpp -o tests/output/decoder_selftest
-tests/output/decoder_selftest tests/fixtures/rev13.txt
-```
-
-The case directory holds all disposable media, logs, SRAM snapshots and the
-probes' `results.json` (exact commands, exit codes, wall times and input
-hashes). `memory-flash:PROBE` selects probes: `one`, `partial`, `full`,
-`empty`, `oversized`, `absent`, `missing`, `unreadable`, `decoder`,
-`reload`, `konaos`, `zsdos`. Each MAME process has a
-2-second emulated-time limit and a 60-second wall-time limit; timeout/signal
-termination never passes. Positive cases require an explicit PASS marker.
-Negative cases require the normal MAME error exit and diagnostic. Unreadable
-media uses a directory fixture to exercise an actual host open/read failure.
-
-`decoder_fixture.py` parses the actual Boolean equations in
-`Code/HDL/WinCUPL/src/MEM_DECODER.pld`, complements the inverted RAM outputs,
-and handles active-low bus pin declarations. It compares all bus-control
-combinations and bank results with the actual `MemoryDecoder(13)` class in
-`ZephyrOS/tests/z80sim.py`, extracted read-only with Python AST. There are
-8192 mappings (256 latches × 8 regions × start/interior/mid/end addresses),
-each describing reads and writes, plus 16384 select comparisons. The fixture
-is not generated by the C++ implementation. `--check` verifies the checked-in
-fixture and provenance hashes; omit it only when deliberately regenerating
-against reviewed hardware source. No matching WinCUPL `.si` vectors are present
-in the supplied HDL tree; the ignored generated `.sim` has older equations.
-
-The guarded standalone debug self-test builds the actual shared C++ mapping
-header. The Lua decoder probe exercises the CPU's real program/I/O handlers
-against the same fixture, including all latch mirrors, SRAM write routing and
-flash immutability. Media probes compare every addressed byte of all eight
-pages, including padding. Reload tests exercise full→short replacement in the
-same live device, invalid replacements, unload, explicit reset and retained
-SRAM. The guest observer checks every reset-copy write, snapshots and compares
-the complete copied banks at the final transition, then observes OS-mode
-entry. It retains tap handles across reset and guards its temporary diagnostic
-mapping. It patches no guest instructions.
-
-Guest copy references: KonaOS `boot/shadow_copy.asm` (page 0→bank 0 and page
-1→bank 7), ZSDOS `src/common/rom_copy.asm` and `src/layout/memory.inc`
-(page 0→bank 0 and page 7→bank 7). Full prompts, serial, IOC, interrupt timing,
-and physical-board behavior are outside these probes. No electrical flash
-programming, PLD delay, permission-denied or mid-read I/O fault injection is
-claimed.
-
-## Mk2 machine
-
-The `mk2-machine` case runs the `zephyr80mk2` machine ([Mk2](../docs/zephyr80-mk2.md))
-through MAME's own handlers, one MAME process per probe, with the `memory-flash`
-style of image (a pattern in every ROM page). The expectations are written
+The `dat-machine` case runs the `zephyr80` machine ([Zephyr-80](../docs/zephyr80-memory.md))
+through MAME's own handlers, one MAME process per probe, with an image (a pattern in every ROM page). The expectations are written
 from the architecture's tables, never from the model under test:
-`fixtures/mk2.txt` (`mk2_fixture.py`: 3840 translations and 1804 port writes,
+`fixtures/dat.txt` (`dat_fixture.py`: 3840 translations and 1804 port writes,
 `--check` verifies it) and, for the guest, stage lists written out in
-`mk2_machine.py`. The entries and the control register are read from the
+`dat_machine.py`. The entries and the control register are read from the
 machine's saved state, because no mapper port reads back.
 
 ```sh
-python3 tests/mk2_fixture.py --check
+python3 tests/dat_fixture.py --check
 c++ -std=c++17 -Wall -Wextra -Werror -I mame/src/osd -I mame/src/mame/pbitz \
-  tests/mk2_selftest.cpp -o tests/output/mk2_selftest
-tests/output/mk2_selftest tests/fixtures/mk2.txt
+  tests/dat_selftest.cpp -o tests/output/dat_selftest
+tests/output/dat_selftest tests/fixtures/dat.txt
 ```
 
 The standalone self-test builds the shared mapper header and checks the
@@ -277,9 +220,8 @@ pattern every reset), pass mode, the write masks and all 128 pages.
 | `peripherals` | V9958 VRAM writes through seven high address bytes land in VRAM and the controller latches read alike at every high byte: the other devices decode the low byte only |
 | `guest` | the probe image boots in pass mode and runs nine stages of real `OUT (n),A` (A on A15–A8), `OUT (C),A` (B), `OUTI`/`OTIR` (the decremented B) and `IN`; a tap on an unmapped port snapshots the entries and control at each stage, equal to the hand-written expectation; data through both banks and the common page, ROM writes ignored, the mapper ports reading FFh, and the rest of the 512 KiB SRAM unchanged |
 | `state` | two processes: one programs sixteen entries, the working bank and mapped mode and saves; the next restores them and reads the eight windows through the restored map |
-| `plugin` | under `-debug -plugin konaos`: `konaos.translate` (the machine's `phys()`) agrees with the fixture on 240 samples, `here`, `sram` by physical address, and the Mk1 bank functions refuse |
+| `plugin` | under `-debug -plugin konaos`: `konaos.translate` (the machine's `phys()`) agrees with the fixture on 240 samples, `here`, `sram` by physical address |
 
-The Mk1 probes and the `zephyr80` machine are unchanged by this case.
 
 ## Clock and interrupt probes
 
@@ -548,8 +490,6 @@ segment 1's, both at 8000h) and `tests/sdk/savework` (reads `/fs/INPUT.BIN`, wri
 
 | Probe | Proof |
 |---|---|
-| `debug-symbols:banks` | under `-debug -debugger none`: errors for nothing loaded, a missing OS or program map, a placement naming a home area the map lacks; `kos_entry` and `main` ambiguous between bankbp and the template hello, `image:name` and the `_name` fallback, an unknown name and image, refused breakpoints on an absolute and a caller-window symbol, the nucleus's bank 7 and common bank 0; breakpoints on `home_step` and `far_step` pending until the launch, then stopping home/far three times each at 8000h in two banks, the far stops with mode 10 and P ≠ 0; at a far stop the SRAM share, the debugger's `dump` of it (`addr:sram.s`) and of VRAM (`addr:vdp`) read the home bank, the far bank and VRAM's upper 64 KiB while the latch and the VDP status registers stay unchanged; a plain `bpset 8000` stops in bankbp's two banks six times and wherever else code runs at 8000h |
-| `debug-symbols:timing` | the same boot and run without the debugger, with it, and with the two breakpoints (six stops): wall time per emulated second, informational |
 | `sdk-run:run` | the SDK unpacked under a path with spaces, MAME, the image and the card folder at paths with spaces, `make run KOS_BREAK=main` in `template/` with `-debug -debugger none`: HELLO.EXE staged, the breakpoint reported pending and then stopped at `hello:_main`, the program's lines in `result.txt`, exit 0 |
 | `sdk-run:names` | `examples/`: `KOS_RUN=files` with arguments and two assets (one renamed): FILES.EXE, NOTES.TXT and HELLOSRC.C staged and listed by the program; no `KOS_RUN` among several programs and an invalid asset name refused |
 | `sdk-run:no-mame` | `make` in `template/` with no MAME on PATH and none configured builds HELLO's EXE; `make run` names the missing binary (a path, and on PATH), the missing image and the missing plugin |
@@ -570,11 +510,11 @@ group does not include the case: it runs on the debug binary.
 
 ## Acceptance
 
-`--case acceptance` runs, in order: `memory-flash`, `clocks-irqs`, `serial-boot`, `timer`,
+`--case acceptance` runs, in order: `dat-machine`, `clocks-irqs`, `serial-boot`, `timer`,
 `serial-pty`, `vdp-text`, `sio1-lanes`, `sio1-konaos`, `sio1-zsdos`, `ioc-core`, `ioc-timing`,
 `card-image`, `card-directory`, `cpm-volumes`, `zsdos-drives`, `keyboard`, `konaos-video-boot`,
 `zsdos-boot`, `terminal-apps`, `mouse-controllers`, `hwtest`, `sound`, `audio-playback`, `v9958`,
-`graphics-apps`, `debug-symbols`, `sdk-run`, `save-restore`, `zexall` and, optionally, `zexdoc`. With `--ioc-speed fast` it leaves out
+`graphics-apps`, `sdk-run`, `save-restore`, `zexall` and, optionally, `zexdoc`. With `--ioc-speed fast` it leaves out
 `sio1-lanes` (it asserts paced timing) and `ioc-timing` (it runs both modes itself).
 
 | Milestone | Cases |
@@ -584,10 +524,10 @@ group does not include the case: it runs on the debug binary.
 | C: programs from both card backends, `hwtest` 4/4 PASS, ZSDOS B: and a C: volume | `card-image`, `card-directory`, `terminal-apps`, `hwtest`, `cpm-volumes`, `zsdos-drives` |
 | D: sntview and VGMPlayer play, sndtest passes | `audio-playback`, `graphics-apps`, `sound` |
 | Input: the mouse and two pads reach their clients | `mouse-controllers` |
-| E: `make run`, symbols in the debugger, scripted runs | `sdk-run`, `debug-symbols`, `save-restore`, this runner |
+| E: `make run`, symbols in the debugger, scripted runs | `sdk-run`, `save-restore`, this runner |
 | CPU | `zexall` (67 tests; ZEXDOC's tests without its undocumented-flag mask, so a ZEXALL pass implies a ZEXDOC pass); `zexdoc` optional |
 
-The machine's own cases (`memory-flash`, `clocks-irqs`, `vdp-text`, `sio1-*`, `ioc-*`, `v9958`)
+The machine's own cases (`dat-machine`, `clocks-irqs`, `vdp-text`, `sio1-*`, `ioc-*`, `v9958`)
 run first, so a device failure shows before the guest cases that depend on it.
 
 `acceptance.py` holds the cases no device case covers (bodies in `acceptance.lua`; the ZSDOS

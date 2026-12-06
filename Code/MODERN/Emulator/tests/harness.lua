@@ -40,9 +40,9 @@ H.program = H.cpu.spaces["program"]
 H.io = H.cpu.spaces["io"]
 
 local done, waiting_for, body = false, nil, nil
--- The memory state the diagnostics print: Mk1's latch, or Mk2's control register.
-local memory_item_name = machine.devices[":"].items["0/m_latch"] and "latch" or "map-control"
-local memory_item = emu.item(machine.devices[":"].items["0/m_latch"] or machine.devices[":"].items["0/m_mapper.control"])
+-- The DAT control register included in failure diagnostics.
+local memory_item_name = "map-control"
+local memory_item = emu.item(machine.devices[":"].items["0/m_mapper.control"])
 
 function H.now()
     return machine.time:as_double()

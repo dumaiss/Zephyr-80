@@ -12,7 +12,7 @@ byte holds the six pixels in bits 7..2 (left pixel in bit 7).
   segment table, payload at the header's offset) has one `mapped` segment
   (role 5): `_v9958_font_pages`, eight 256-byte pages, page s holding row s
   of every character (drivers/v9958/v9958_font.asm).
-- KonaOS on the Mk2 machine (zephyr80mk2): the same v9958.mod, its ROMFS
+- KonaOS on the machine (zephyr80): the same v9958.mod, its ROMFS
   linear in flash from KOS_ROMFS_FIRST_PAGE (8 KiB page 08h, flash 10000h).
 - ZSDOS: CONSOLE_FONT_ROM_BASE (8000h, "font, bank 7",
   Code/HOST/CPM2.2/src/layout/memory.inc), i.e. flash 78000h: 256 glyphs of
@@ -30,7 +30,7 @@ PAGE = 0x10000
 KMOD_ROLE_MAPPED = 5
 FONT_BYTES = 2048
 ZSDOS_FONT_FLASH = 7 * PAGE + 0x8000
-MK2_ROMFS_FLASH = 0x08 * 0x2000
+DAT_ROMFS_FLASH = 0x08 * 0x2000
 
 
 class FontError(Exception):
@@ -38,23 +38,7 @@ class FontError(Exception):
 
 
 def _romfs_read(image, logical, length):
-    out = bytearray()
-    while length:
-        page, offset = ROMFS_PAGE + logical // ROMFS_WINDOW, logical % ROMFS_WINDOW
-        take = min(length, ROMFS_WINDOW - offset)
-        start = page * PAGE + offset
-        out += image[start:start + take]
-        logical += take
-        length -= take
-    return bytes(out)
-
-
-def _romfs_read_mk2(image, logical, length):
-    return bytes(image[MK2_ROMFS_FLASH + logical:MK2_ROMFS_FLASH + logical + length])
-
-
-def konaos_mk2_font(image):
-    return konaos_font(image, _romfs_read_mk2)
+    return bytes(image[DAT_ROMFS_FLASH + logical:DAT_ROMFS_FLASH + logical + length])
 
 
 def konaos_font(image, _romfs_read=_romfs_read):
@@ -95,7 +79,7 @@ def zsdos_font(image):
 
 def write(guest, image_path, path):
     image = image_path.read_bytes()
-    glyphs, info = {"konaos": konaos_font, "konaos-mk2": konaos_mk2_font}.get(guest, zsdos_font)(image)
+    glyphs, info = {"konaos": konaos_font}.get(guest, zsdos_font)(image)
     # A console font has a blank space and an inked 'A'; anything else is not a font.
     if glyphs[0x20 * 8:0x21 * 8] != bytes(8) or not any(glyphs[0x41 * 8:0x42 * 8]):
         raise FontError(f"{guest}: the bytes at {info} are not a console font (space or 'A' wrong)")
