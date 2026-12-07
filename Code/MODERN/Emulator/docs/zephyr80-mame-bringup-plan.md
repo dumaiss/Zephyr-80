@@ -127,7 +127,7 @@ calibrate the VDP command timing.
 **WP11 — Developer tooling (M) → E.** A `konaos` Lua plugin: symbols from
 `konaos.map`, a program's map and its `placement.json`; breakpoints by symbol;
 zone and segment addresses translated to physical banks; console capture. Debug
-views of the 512 KiB SRAM and the 128 KiB VRAM. `make run` in the KonaOS SDK
+views of the 1 MiB SRAM and the 128 KiB VRAM. `make run` in the KonaOS SDK
 rules: build, place the program in a card folder, start the emulator, run it.
 Save states over every device's state.
 

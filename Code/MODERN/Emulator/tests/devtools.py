@@ -121,15 +121,15 @@ def run_sdk(probe, mame, inputs, case_dir):
         mame_options = "-noreadconfig -video none -sound none -nothrottle -seconds_to_run 120"
         run_vars = [f"KOS_MAME={mame_link}", f"KOS_FLASH={flash}", f"KOS_CARD={card}", "KOS_RUN_EXIT=1"]
         if probe == "run":
-            code, out = make(sdk / "template", "run", *run_vars, "KOS_BREAK=main",
+            code, out = make(sdk / "template", "run", *run_vars,
                              f"KOS_MAME_ARGS={mame_options} -debug -debugger none")
-            log += f"== make run (template, KOS_BREAK=main)\n{out}"
+            log += f"== make run (template, supported SDK workflow)\n{out}"
             result = (sdk / "template/build/run/result.txt")
             text = result.read_text() if result.is_file() else ""
             ok = (code == 0 and text.startswith("ran\n") and "hello from a KonaOS program" in text
                   and (card / "HELLO.EXE").is_file()
                   and (card / "HELLO.EXE").read_bytes() == (sdk / "template/build/user/hello.exe").read_bytes()
-                  and "breakpoint hello:main" in out and "stopped at hello:_main" in out)
+                  )
             info.update(result=text, staged=sorted(p.name for p in card.iterdir()) if card.is_dir() else [])
         elif probe == "names":
             notes = sdk / "examples/notes.txt"

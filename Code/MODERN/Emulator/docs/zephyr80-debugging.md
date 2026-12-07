@@ -3,18 +3,21 @@
 Start MAME with `-debug -plugin konaos` to inspect the CPU, mapped memory and
 devices. Logical addresses use the current DAT context. The debugger
 expression `phys(address)` returns the corresponding physical address:
-00000h–7FFFFh for ROM, 80000h–FFFFFh for SRAM.
+000000h–07FFFFh for ROM, 080000h–0FFFFFh for absent PMA,
+100000h–1FFFFFh for SRAM.
 
 ## Mapping and breakpoints
 
 Use a physical-address condition to distinguish code sharing a logical
-window: `bpset 8000,phys(pc)==A8000`. The condition uses the same translator
+window: `bpset 8000,phys(pc)==128000`. The condition uses the same translator
 as CPU accesses. `konaos.translate("pc")` returns the device and address;
-`konaos.here()` formats the current PC's translation.
+`konaos.here()` formats the current PC's translation. PMA is named `pma`;
+translation itself accesses no device. SRAM inspection rejects ROM, PMA and
+addresses at or above the end-exclusive 200000h boundary.
 
 ## Physical memory
 
-The `:sram` share contains 512 KiB starting at physical address 80000h.
+The `:sram` share contains 1 MiB starting at physical address 100000h.
 Debugger share offsets start at zero; `konaos.sram(phys[, count])` accepts
 physical addresses. `konaos.vram(offset[, count])` reads V9958 VRAM. These
 inspection paths do not change mapper registers or VDP port state.
@@ -45,7 +48,7 @@ resources are never saved and are rebuilt or refused on load.
 | Device | State | Handling |
 |---|---|---|
 | Z80 | registers, IFFs, halt, suspend (the PSG READY stretch) | stock |
-| SRAM, DAT | the `sram` share (512 KiB), sixteen entries and control register | saved |
+| SRAM, DAT | the `sram` share (1 MiB), sixteen entries and control register | saved |
 | Flash | the host `-flash` image | not copied: its length and SHA-1 are saved and compared on load; other contents are a fatal error |
 | CTC, SIO0, daisy chain, `/INT`, V9958 latch | stock CTC and SIO0, `m_vdp_int`, `m_vdp_config` | saved; the RS232 slot's host pty is not state |
 | SIO1 lanes | registers, FIFOs, pipes, hunt, CRC, RTS/CTS/DCD/sync | saved |

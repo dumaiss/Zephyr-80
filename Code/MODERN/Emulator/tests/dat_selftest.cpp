@@ -50,7 +50,7 @@ int main(int argc, char **argv)
 			return 2;
 		m.write_control(control);
 		auto const got = m.translate(logical);
-		if (got.rom != (device == "rom") || got.address != physical || got.address >= 0x100000
+		if (got.device != (device == "rom" ? region::ROM : device == "pma" ? region::PMA : region::SRAM) || got.address != physical || got.address >= 0x200000
 			|| (got.address & PAGE_OFFSET_MASK) != (logical & PAGE_OFFSET_MASK))
 		{
 			std::cerr << "FAIL " << line << '\n';
@@ -81,7 +81,7 @@ int main(int argc, char **argv)
 		for (unsigned la = 0; la < 0x10000; la += 0x111)
 		{
 			auto const got = m.translate(la);
-			if (!got.rom || got.address != la)
+			if (got.device != region::ROM || got.address != la)
 				return fail("pass mode", seed);
 		}
 	}
@@ -91,23 +91,23 @@ int main(int argc, char **argv)
 	if (std::equal(std::begin(a.entry), std::end(a.entry), std::begin(b.entry)))
 		return fail("reset patterns differ", 0);
 
-	// Seven page bits and two control bits, whatever the data byte holds.
+	// Eight page bits and two control bits, whatever the data byte holds.
 	for (unsigned value = 0; value < 256; value++)
 	{
 		m.write_entry(3, value);
 		m.write_control(value);
-		if (m.entry[3] != (value & 0x7f) || m.control != (value & 3))
+		if (m.entry[3] != value || m.control != (value & 3))
 			return fail("write masks", value);
 	}
 	// Entry numbers wrap to the sixteen registers, ROM pages are below 40h.
-	for (unsigned page = 0; page < 128; page++)
+	for (unsigned page = 0; page < 256; page++)
 	{
 		m.write_control(MAP_ENABLE);
 		m.write_entry(15, page);
 		m.write_control(MAP_ENABLE | DAT_BANK);
 		auto const got = m.translate(0xffff);
-		if (got.rom != (page < 0x40) || got.address != ((page << 13) | 0x1fff))
+		if (got.device != (page < 0x40 ? region::ROM : page < 0x80 ? region::PMA : region::SRAM) || got.address != ((page << 13) | 0x1fff))
 			return fail("page", page);
 	}
-	std::cout << "PASS mapper self-test: " << maps << " fixture translations, 4096 reset patterns, pass mode, write masks, 128 pages\n";
+	std::cout << "PASS mapper self-test: " << maps << " fixture translations, 4096 reset patterns, pass mode, write masks, 256 pages\n";
 }

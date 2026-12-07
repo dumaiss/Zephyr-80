@@ -26,8 +26,8 @@ WALL = 120
 ROM_SIZE = 0x80000
 MARKER_PORT = 0x0070   # unmapped: the guest's stage marker, seen by a tap
 
-SYSTEM = [0x00, 0x41, 0x42, 0x10, 0x44, 0x45, 0x46, 0x7F]    # entries 0-7
-WORKING = [0x00, 0x51, 0x52, 0x11, 0x54, 0x55, 0x56, 0x7F]   # entries 8-15
+SYSTEM = [0x00, 0x80, 0x40, 0x10, 0x7F, 0xFE, 0x81, 0xFF]    # entries 0-7
+WORKING = [0x00, 0x90, 0x7F, 0x11, 0x40, 0xFE, 0x80, 0xFF]   # entries 8-15
 
 
 def sha(path):
@@ -77,7 +77,7 @@ def ld_a_mem(nn):               # LD A,(nn)
 
 
 def entry_write(index, page):
-    return ld_a(page) + out_n(index)
+    return ld_bc(index) + ld_a(page) + OUT_C_A
 
 
 def control(value):             # BC = 800Fh, OUT (C),A
@@ -95,8 +95,8 @@ def program_entries():
     return code
 
 
-DATA_AT = 0x0300                # two bytes for OUTI/OTIR, in ROM page 0
-DATA = [0x2B, 0x6C]
+DATA_AT = 0x0400                # two bytes for OUTI/OTIR, in ROM page 0
+DATA = [0xFE, 0xFF]
 
 
 def guest():
@@ -109,7 +109,7 @@ def guest():
         code += marker(number)
         stages.append({"stage": number, "entries": list(ents), "control": ctl})
 
-    # 1  pass mode: sixteen OUT (n),A writes leave the ROM view alone.
+    # 1  pass mode: sixteen full-byte OUT (C),A writes leave ROM alone.
     code += program_entries()
     stage(1, entries, 0)
     # 2  OUT (n),A drives A on A15-A8: LD A,2Ah / OUT (02h),A is the I/O write
@@ -123,15 +123,15 @@ def guest():
     code += ld_a(0xAA) + out_n(0x03)
     stage(2, e2, 0)
     # 3  OUT (C),A drives B: 0003h entry, 8004h nothing, 2A05h entry (data
-    #    bit 7 is dropped), 7F0Fh entry 15 (A15 clear), 800Eh nothing.
+    #    bit 7 is retained), 0F0Fh entry 15 (B=C, A15 clear), 800Eh nothing.
     e3 = list(e2)
     code += ld_bc(0x0003) + ld_a(0x33) + OUT_C_A
     e3[3] = 0x33
     code += ld_bc(0x8004) + ld_a(0x34) + OUT_C_A
     code += ld_bc(0x2A05) + ld_a(0xC5) + OUT_C_A
-    e3[5] = 0x45
-    code += ld_bc(0x7F0F) + ld_a(0x31) + OUT_C_A
-    e3[15] = 0x31
+    e3[5] = 0xC5
+    code += ld_bc(0x0F0F) + ld_a(0xFF) + OUT_C_A
+    e3[15] = 0xFF
     code += ld_bc(0x800E) + ld_a(0x03) + OUT_C_A
     stage(3, e3, 0)
     # 4  OUT (0Fh),A with A = 83h is the I/O write at 830Fh: A15 set, low
@@ -146,17 +146,22 @@ def guest():
     code += program_entries() + control(0x02)
     stage(6, entries, 2)
     # 7  Data through the mapping.  Slot 1 of the system bank is SRAM page
-    #    41h; ROM page 10h sits in slot 3 and ignores writes; E000h is page
-    #    7Fh in both banks.  The mapper ports read FFh.
-    code += ld_a(0x11) + st_a(0x2000)                         # page 41h, offset 0
-    code += ld_a(0x5A) + st_a(0xE010)                         # page 7Fh, offset 10h
+    #    80h; ROM page 10h sits in slot 3 and ignores writes; E000h is page
+    #    FFh in both banks. Slots 2/4 select absent PMA. Mapper ports read FFh.
+    code += ld_a(0x11) + st_a(0x2000)                         # page 80h, offset 0
+    code += ld_a(0x5A) + st_a(0xE010)                         # page FFh, offset 10h
+    code += ld_a(0x33) + st_a(0xA000)                         # page FEh first byte
+    code += ld_a(0x44) + st_a(0xBFFF)                         # page FEh last byte
+    code += ld_a(0x77) + st_a(0x4000) + st_a(0x8000)          # absent PMA: ignored
+    code += ld_a_mem(0x4000) + st_a(0xE060)                   # PMA reads FFh
+    code += ld_a_mem(0x8000) + st_a(0xE061)
     code += ld_a(0xEE) + st_a(0x6000)                         # ROM page 10h: ignored
     code += ld_a_mem(0x6000) + st_a(0xE020)                   # reads the ROM byte
     code += in_n(0x02) + st_a(0xE040)
     code += in_n(0x0F) + st_a(0xE041)
     code += ld_bc(0x800F) + IN_A_C + st_a(0xE042)
     code += control(0x03)                                     # the working bank
-    code += ld_a(0x22) + st_a(0x2000)                         # page 51h, offset 0
+    code += ld_a(0x22) + st_a(0x2000)                         # page 90h, offset 0
     code += ld_a_mem(0xE010) + st_a(0xE030)                   # the common page
     code += ld_a(0xA5) + st_a(0xFFFF)
     code += ld_a(0x99) + st_a(0x6000)                         # ROM page 11h: ignored
@@ -179,11 +184,12 @@ def guest():
     stage(9, e8, 0)
     code += HALT
     assert len(code) < DATA_AT, len(code)
-    # SRAM offsets (physical - 80000h) the guest writes; 7E020h and 7E050h hold
-    # the ROM bytes it read from pages 10h and 11h (the image's own bytes).
-    sram = {0x02000: 0x11, 0x22000: 0x22, 0x7E010: 0x5A, 0x7E020: rom_byte(0x10 << 13),
-            0x7E030: 0x5A, 0x7E031: 0xA5, 0x7FFFF: 0xA5, 0x7E040: 0xFF, 0x7E041: 0xFF,
-            0x7E042: 0xFF, 0x7E050: rom_byte(0x11 << 13)}
+    # Independently written SRAM offsets (physical - 100000h).
+    # Shared page FFh stores ROM/PMA observations and reaches physical 1FFFFFh.
+    sram = {0x00000: 0x11, 0x20000: 0x22, 0xFC000: 0x33, 0xFDFFF: 0x44,
+            0xFE010: 0x5A, 0xFE020: rom_byte(0x10 << 13), 0xFE030: 0x5A,
+            0xFE031: 0xA5, 0xFFFFF: 0xA5, 0xFE040: 0xFF, 0xFE041: 0xFF,
+            0xFE042: 0xFF, 0xFE050: rom_byte(0x11 << 13), 0xFE060: 0xFF, 0xFE061: 0xFF}
     return code, stages, sram
 
 
@@ -191,6 +197,11 @@ def build_images(output):
     """The flash images and the guest's expectations; returns (pattern, guest, expectations)."""
     pattern = bytearray(rom_byte(pa) for pa in range(ROM_SIZE))
     pattern[0:2] = bytes(DI + HALT)
+    # A non-HALT ROM loop lets the isolated debugger probe redirect real CPU
+    # execution into its safe SRAM loops without changing CPU HALT state.
+    breakpoint_image = bytearray(pattern)
+    breakpoint_image[0:4] = bytes(DI + [0xC3, 0x01, 0x00])
+    (output / "breakpoint.bin").write_bytes(breakpoint_image)
     code, stages, sram = guest()
     image = bytearray(rom_byte(pa) for pa in range(ROM_SIZE))
     image[0:len(code)] = bytes(code)
@@ -242,13 +253,13 @@ def run(mame, konaos_image, zsdos_image, output, cases=None):
         case_dir.mkdir(parents=True, exist_ok=True)
         start = time.monotonic()
         env = {"DAT_EXPECT": str(expect)}
-        run_image = image if case == "guest" else pattern
+        run_image = output / "breakpoint.bin" if case == "breakpoints" else (image if case == "guest" else pattern)
         if case == "state":
             ok, code, log, command = run_body(mame, run_image, case_dir, "state-save", env=env)
             if ok:
                 ok, code, more, command = run_body(mame, run_image, case_dir, "state-load", ("-state", "mapped"), env=env)
                 log += more
-        elif case == "plugin":
+        elif case in ("plugin", "breakpoints"):
             extra = ("-debug", "-debugger", "none", "-pluginspath", str(Path(mame).resolve().parent / "plugins"), "-plugin", "konaos")
             ok, code, log, command = run_body(mame, run_image, case_dir, case, extra, env=env)
         else:

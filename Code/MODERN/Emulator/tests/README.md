@@ -210,18 +210,34 @@ tests/output/dat_selftest tests/fixtures/dat.txt
 
 The standalone self-test builds the shared mapper header and checks the
 fixture's translations, 4096 reset patterns (16 distinct pages, a different
-pattern every reset), pass mode, the write masks and all 128 pages.
+pattern every reset), pass mode, the write masks and all 256 pages.
 
 | Probe | Proof |
 |---|---|
-| `reset` | the power-on entries (16 distinct, 7-bit), system bank, pass mode and the first 64 KiB of ROM at every address; four soft resets each with a new pattern and the programmed map gone; every mapper port reads FFh at seven high address bytes |
-| `translate` | the fixture's 3840 translations through the CPU's program reads and writes: every page number, both banks, pass mode; an SRAM write lands at the physical page, a ROM write changes nothing and reaches no SRAM offset (the logical address, the physical address's offset), and the whole SRAM equals its known contents afterwards |
-| `ports` | the fixture's 1804 I/O writes (low bytes 00h–1Fh and nine others, eleven high bytes, four values): A15 = 0 writes the entry, A15 = 1 with low byte 0Fh the control, A14–A8 alias, nothing else changes any entry or the control |
+| `reset` | the power-on entries (16 distinct, 8-bit), system bank, pass mode and the first 64 KiB of ROM at every address; four soft resets each with a new pattern and the programmed map gone; every mapper port reads FFh at seven high address bytes |
+| `translate` | the fixture's translations through the CPU's program reads and writes: every page number, both banks, pass mode; an SRAM write lands at the physical page, a ROM/PMA write changes nothing and reaches no SRAM offset (the logical address, the physical address's offset), and the whole SRAM equals its known contents afterwards |
+| `ports` | the fixture's I/O writes (low bytes 00h–1Fh and nine others, twelve high bytes, seven full-byte values): A15 = 0 writes the entry, A15 = 1 with low byte 0Fh the control, A14–A8 alias, nothing else changes any entry or the control |
 | `peripherals` | V9958 VRAM writes through seven high address bytes land in VRAM and the controller latches read alike at every high byte: the other devices decode the low byte only |
-| `guest` | the probe image boots in pass mode and runs nine stages of real `OUT (n),A` (A on A15–A8), `OUT (C),A` (B), `OUTI`/`OTIR` (the decremented B) and `IN`; a tap on an unmapped port snapshots the entries and control at each stage, equal to the hand-written expectation; data through both banks and the common page, ROM writes ignored, the mapper ports reading FFh, and the rest of the 512 KiB SRAM unchanged |
-| `state` | two processes: one programs sixteen entries, the working bank and mapped mode and saves; the next restores them and reads the eight windows through the restored map |
-| `plugin` | under `-debug -plugin konaos`: `konaos.translate` (the machine's `phys()`) agrees with the fixture on 240 samples, `here`, `sram` by physical address |
+| `guest` | the probe image boots in pass mode and runs nine stages of real `OUT (n),A` (A on A15–A8), `OUT (C),A` (B), `OUTI`/`OTIR` (the decremented B) and `IN`; a tap on an unmapped port snapshots the entries and control at each stage, equal to the hand-written expectation; data through both banks and the common page, ROM writes ignored, the mapper ports reading FFh, and the rest of the 1 MiB SRAM unchanged |
+| `state` | two processes: one programs sixteen entries, the working bank and mapped mode and saves; the next restores them and reads the eight windows through the restored map and the whole 1 MiB SRAM including endpoint modifications |
+| `plugin` | under `-debug -plugin konaos`: `konaos.translate` (the machine's `phys()`) agrees with the fixture on fixture samples, `here`, `sram` by physical address |
 
+
+Set `HARNESS_PMA_STRICT=1` for normal-workload acceptance runs. The common
+harness installs read/write taps and classifies accesses from the saved DAT
+entries/control, without debugger translation or a production hook. An
+unexpected PMA access changes the verdict to FAIL; the trace reports counts
+and the first access. Side-effect-disabled debugger accesses are ignored;
+side-effect-enabled Lua program reads count conservatively. Deliberate
+`dat-machine` probes are excluded by default. For the isolated detector
+qualification, also set `HARNESS_PMA_CONTROLLED=1` and select only
+`dat-machine:guest`: its intentional PMA CPU accesses must produce a FAIL
+verdict naming the first access (a separate output directory preserves this
+expected failure). Run the normal DAT acceptance again without that override.
+Observation starts at the logged harness
+installation time and ends at its verdict. External SDK `make run` processes
+without this harness and time before installation are outside this observer's
+coverage; they require separate evidence before claiming complete coverage.
 
 ## Clock and interrupt probes
 

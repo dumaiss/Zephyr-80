@@ -82,7 +82,7 @@ INPUTS = {
 # kind "suite": a probe module's run(); kind "lua": harness.lua with `script`.
 # deadline: emulated seconds (Lua); wall: host watchdog seconds.
 CASES = {
-    "dat-machine": dict(kind="suite", module=dat_machine, inputs=(),
+    "dat-machine": dict(kind="suite", module=dat_machine, inputs=(), probes=dat_machine.CASES + ("breakpoints",),
                         about="zephyr80, the LS612 DAT machine: reset and pass mode, every entry and bank through the CPU's handlers, the 16-bit port decode, the other devices, a guest programming the mapper with real OUT/OUTI/OTIR, save state, debugger and plugin translation (7 probes)"),
     "konaos-boot": dict(kind="suite", module=konaos_boot, inputs=("konaos", "sdk", "pcmplay"),
                        probes=konaos_boot.PROBES["konaos-boot"],
@@ -149,7 +149,7 @@ CASES = {
                      about="VDP observations: TEXT1/TEXT2/GRAPHIC1 text from VRAM, rendered pixels, a snapshot, bitmap refusal"),
     "sdk-run": dict(kind="suite", module=devtools, inputs=("konaos", "sdk"), probes=devtools.PROBES["sdk-run"],
                     call=lambda mame, inputs, out, sub: devtools.run("sdk-run", mame, inputs, out, sub),
-                    about="the standalone SDK's make run from a path with spaces: template to the program's output with a breakpoint, program choice, arguments and 8.3 assets, an ordinary build without MAME and the run target's errors (3 probes)"),
+                    about="the standalone SDK's make run from a path with spaces: template to the program's output with the debugger enabled, program choice, arguments and 8.3 assets, an ordinary build without MAME and the run target's errors (3 probes)"),
     "save-restore": dict(kind="suite", module=devtools, inputs=("konaos", "sdk"), probes=devtools.PROBES["save-restore"],
                          call=lambda mame, inputs, out, sub: devtools.run("save-restore", mame, inputs, out, sub),
                          about="save states idle, mid-command, mid-bulk and active (timer, console, PSG) on a card image and a card folder, each restored in a fresh process onto its card snapshot and compared with the saving run, with mouse and pad input held (the HID and device state equal at the save and after the restore); changed card and flash refused (2 probes)"),

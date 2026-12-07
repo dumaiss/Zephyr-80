@@ -969,9 +969,45 @@ local function diagnostics()
         S.last and string.format("%.3f s", S.last) or "never", H.escape(S.tail())))
 end
 
+-- Acceptance-only PMA observation. This reads the existing saved DAT state,
+-- never memory or debugger expressions. Lua program-space inspection with
+-- side effects enabled is conservatively included; debugger reads with side
+-- effects disabled are excluded. Deliberate DAT probes are separate coverage.
+local pma = nil
+if os.getenv("HARNESS_PMA_STRICT") == "1"
+        and (not os.getenv("DAT_FIXTURE") or os.getenv("HARNESS_PMA_CONTROLLED") == "1") then
+    local items = machine.devices[":"].items
+    local entry = emu.item(assert(items["0/m_mapper.entry"]))
+    local ctl = emu.item(assert(items["0/m_mapper.control"]))
+    pma = { reads = 0, writes = 0, first = nil }
+    local function observe(kind, address)
+        if machine:side_effects_disabled() then return end
+        local control = ctl:read(0)
+        if control & 2 == 0 then return end
+        local page = entry:read(((control & 1) << 3) | (address >> 13))
+        if page >= 0x40 and page < 0x80 then
+            pma[kind] = pma[kind] + 1
+            if not pma.first then
+                pma.first = string.format("%s logical %04X physical %06X PC %04X",
+                    kind, address, (page << 13) | (address & 0x1fff), H.cpu.state["PC"].value)
+            end
+        end
+        -- No return value: taps must never replace bus data.
+    end
+    H.keep(H.program:install_read_tap(0, 0xffff, "pma-accept-read", function(address) observe("reads", address) end))
+    H.keep(H.program:install_write_tap(0, 0xffff, "pma-accept-write", function(address) observe("writes", address) end))
+    H.trace("PMA strict observer installed at %.6f s (CPU and side-effect-enabled Lua accesses)", H.now())
+end
+
 function H.finish(ok, detail)
     if done then return end
     done = true
+    if pma then
+        H.trace("PMA strict reads=%d writes=%d first=%s", pma.reads, pma.writes, pma.first or "none")
+        if pma.first then
+            ok, detail = false, "unexpected PMA access: " .. pma.first .. "; " .. detail
+        end
+    end
     if not ok then diagnostics() end
     print(string.format("TRACE emulated %.6f s", H.now()))
     print((ok and "PASS" or "FAIL") .. " harness " .. H.case .. ": " .. detail)

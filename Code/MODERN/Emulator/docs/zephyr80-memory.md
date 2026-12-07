@@ -16,12 +16,19 @@ all sixteen DAT entries and the control register.
 
 ## Memory
 
-128 pages of 8 KiB over a 1 MiB physical space: pages 00h–3Fh are the 512 KiB
-`-flash` image (physical 00000h–7FFFFh, padded with FFh), pages
-40h–7Fh the 512 KiB SRAM (80000h–FFFFFh, the `sram` share at address −
-80000h). Sixteen 7-bit entries translate the 64 KiB logical space: entries 0–7
-are the system bank, 8–15 the working bank, `physical = page << 13 | (logical &
-1FFFh)`. ROM is never written; no RAM shadows it.
+256 pages of 8 KiB over a 21-bit, 2 MiB physical space:
+
+| Pages | Physical addresses | Device |
+|---|---|---|
+| 00h–3Fh | 000000h–07FFFFh | 512 KiB `-flash` image, padded with FFh |
+| 40h–7Fh | 080000h–0FFFFFh | absent PMA; deterministic FFh reads, writes ignored |
+| 80h–FFh | 100000h–1FFFFFh | 1 MiB SRAM (`sram` share offset = address − 100000h) |
+
+Sixteen 8-bit entries translate the 64 KiB logical space: entries 0–7 are the
+system bank, 8–15 the working bank, `physical = page << 13 | (logical &
+1FFFh)`. ROM is never written; neither ROM nor PMA has shadow RAM. PMA selects
+no device. Its FFh value is the emulator convention for the undriven bus;
+normal software must never depend on PMA accesses.
 
 | State | Reads and fetches show |
 |---|---|
@@ -40,14 +47,16 @@ the decremented B. The mapper owns low byte 00h–0Fh:
 
 | I/O address | Write | Read |
 |---|---|---|
-| A15 = 0, low byte 00h–0Fh | entry (low byte) takes the low 7 data bits | FFh |
+| A15 = 0, low byte 00h–0Fh | entry (low byte) takes the full 8 data bits | FFh |
 | A15 = 1, low byte 0Fh (`800Fh`) | control: D0 DAT_BANK, D1 MAP_ENABLE, D7–D2 ignored | FFh |
 | A15 = 1, low byte 00h–0Eh | nothing | FFh |
 
 A14–A8 are not decoded: every value of them reaches the same register (the
 alias set of `800Fh` is `800Fh`–`FF0Fh`, of entry 2 `0002h`–`7F02h`). A write
 to `OUT (0Fh),A` with A ≥ 80h is therefore a control write of the value A. No
-mapper port reads back; software keeps mirrors. Every other device decodes the
+mapper port reads back; software keeps mirrors. General entry writes use
+`OUT (C),A` with B chosen independently of the page data (A15 clear);
+`0F0Fh` writes entry 15, whereas `800Fh` writes control. Every other device decodes the
 low byte alone: the I/O map repeats each peripheral's range
 across A15–A8.
 
@@ -55,9 +64,9 @@ across A15–A8.
 
 `phys(a)` (`-debug`) is the physical address of logical address `a` under
 the current mapping, from the same `translate()` the CPU's accesses use: ROM
-00000h–7FFFFh, SRAM 80000h–FFFFFh. The `konaos` plugin asks the
+000000h–07FFFFh, PMA 080000h–0FFFFFh, SRAM 100000h–1FFFFFh. The `konaos` plugin asks the
 machine for each translation: `konaos.translate([expr])` returns the device
-and physical address, `konaos.here()` describes the stopped PC, and
+(`rom`, `pma`, or `sram`) and physical address, `konaos.here()` describes the stopped PC, and
 `konaos.sram(phys)` reads SRAM by physical address.
 
 ## Not modelled

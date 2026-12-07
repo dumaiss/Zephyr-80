@@ -16,7 +16,7 @@ right and the emulator is wrong.
 | CPU | stock `Z80` at 10 MHz | `zephyr80.cpp` | this page |
 | Memory mapper (`zephyr80`) | 74LS612 DAT: 16 entries, system/working contexts and pass mode | `zephyr80_dat.h`, `zephyr80.cpp` | [Zephyr-80](zephyr80-memory.md) |
 | Flash | `-flash` image device, read-only, up to 512 KiB | `zephyr80_flash.*` | [build and run](build-and-run.md#images-and-operation) |
-| SRAM | 512 KiB, the `sram` share | `zephyr80.cpp` | [debugging](zephyr80-debugging.md#physical-memory) |
+| SRAM | 1 MiB, the `sram` share | `zephyr80.cpp` | [debugging](zephyr80-debugging.md#physical-memory) |
 | CTC, SIO0 | stock `Z80CTC`, `Z80SIO`; RS232 slots on SIO0/B | `zephyr80.cpp` | [build and run](build-and-run.md#clocks-and-interrupts) |
 | `/INT`, `/NMI`, daisy chain | composed in the machine; stock acknowledge | `zephyr80.cpp`, `z80daisy.cpp` | [build and run](build-and-run.md#clocks-and-interrupts) |
 | SIO1 | behavioural External Sync x1 lanes | `zephyr80_sio1.*` | [SIO1 and the IO controller](zephyr80-sio1-ioc.md) |

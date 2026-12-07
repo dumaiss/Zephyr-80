@@ -22,7 +22,7 @@ local entry_item = emu.item(items["0/m_mapper.entry"])
 local control_item = emu.item(items["0/m_mapper.control"])
 local share = assert(H.machine.memory.shares[":sram"])
 
-local SRAM_BASE, SRAM_SIZE = 0x80000, 0x80000
+local SRAM_BASE, SRAM_SIZE = 0x100000, 0x100000
 
 local function entries()
     local t = {}
@@ -74,6 +74,7 @@ end
 
 local function expected_byte(device, pa)
     if device == "rom" then return rom_byte(pa) end
+    if device == "pma" then return 0xff end
     return sram_byte(pa - SRAM_BASE)
 end
 
@@ -112,7 +113,7 @@ local function boot_state(label)
     local seen = {}
     local distinct = 0
     for i, v in ipairs(e) do
-        H.check(v < 128, "%s: entry %d is %02X, over seven bits", label, i - 1, v)
+        H.check(v < 256, "%s: entry %d is %02X, over eight bits", label, i - 1, v)
         if not seen[v] then seen[v] = true distinct = distinct + 1 end
     end
     H.check(distinct == 16, "%s: %d distinct power-on entries (%s)", label, distinct, list(e))
@@ -135,7 +136,7 @@ H.case_body("reset", function()
     for round = 1, 4 do
         -- Program an arbitrary map, mapped in the working bank, then reset.
         local custom = {}
-        for i = 1, 16 do custom[i] = (0x21 + 5 * i) & 0x7f end
+        for i = 1, 16 do custom[i] = (0x81 + 5 * i) & 0xff end
         program_entries(custom)
         io_space:write_u8(0x800f, 3)
         H.check(control() == 3 and same(entries(), custom), "round %d: the programmed map did not take", round)
@@ -154,7 +155,7 @@ end)
 
 H.case_body("translate", function()
     fill_sram()
-    local count = { rom = 0, sram = 0, rom_write = 0 }
+    local count = { rom = 0, pma = 0, sram = 0 }
     local current, current_control
     for f in rows("MAP") do
         local set = table.concat(f, " ", 1, 16)
@@ -183,18 +184,18 @@ H.case_body("translate", function()
             share:write_u8(off, want)
             count.sram = count.sram + 1
         else
-            H.check(program:read_u8(la) == want, "write %04X changed the ROM read to %02X", la, program:read_u8(la))
-            -- No shadow RAM sits under the ROM: not at the logical address,
+            H.check(program:read_u8(la) == want, "write %04X changed the protected read to %02X", la, program:read_u8(la))
+            -- No shadow RAM sits under ROM/PMA: not at the logical address,
             -- not at the physical address's SRAM offset.
-            for _, off in ipairs({ la, pa & 0x7ffff, (la | 0x10000) & 0x7ffff }) do
-                H.check(share:read_u8(off) == sram_byte(off), "ROM write %04X reached SRAM offset %05X", la, off)
+            for _, off in ipairs({ la, pa & 0xfffff, (la | 0x10000) & 0xfffff }) do
+                H.check(share:read_u8(off) == sram_byte(off), "protected write %04X reached SRAM offset %05X", la, off)
             end
-            count.rom = count.rom + 1
+            count[device] = count[device] + 1
         end
     end
     check_sram({}, "after the run")
-    return string.format("%d reads and writes through the CPU's handlers (%d to SRAM pages, %d to ROM pages ignored); "
-        .. "every page number, both banks, pass mode; the SRAM unchanged elsewhere", count.rom + count.sram, count.sram, count.rom)
+    return string.format("%d reads and writes through the CPU's handlers (%d to SRAM pages, %d to ROM and %d to PMA ignored); "
+        .. "every page number, both banks, pass mode; the SRAM unchanged elsewhere", count.rom + count.pma + count.sram, count.sram, count.rom, count.pma)
 end)
 
 -- Port decode ----------------------------------------------------------------------
@@ -215,7 +216,7 @@ H.case_body("ports", function()
         io_space:write_u8(port, value)
         local want = {}
         for i = 1, 16 do want[i] = base[i] end
-        if effect == "entry" then want[index + 1] = value & 0x7f end
+        if effect == "entry" then want[index + 1] = value end
         local want_control = effect == "control" and (value & 3) or before_control
         H.check(same(entries(), want), "OUT %04X,%02X (%s): entries %s, want %s", port, value, effect, list(entries()), list(want))
         H.check(control() == want_control, "OUT %04X,%02X (%s): control %02X, want %02X", port, value, effect, control(), want_control)
@@ -282,17 +283,19 @@ H.case_body("guest", function()
     H.check(#snapshots == #expect.stages, "%d stage markers, want %d", #snapshots, #expect.stages)
     check_sram(expect.sram, "after the guest")
     return string.format("pass-mode boot from ROM and %d stages of real OUT (n),A, OUT (C),A, OUTI, OTIR, IN: the entries and the control "
-        .. "after each stage as the architecture's port decode gives; %d SRAM bytes written through the mapping, ROM writes ignored, "
+        .. "after each stage as the architecture's port decode gives; %d SRAM bytes written through the mapping, ROM/PMA writes ignored, "
         .. "the rest of the %d KiB SRAM unchanged", #expect.stages, #expect.sram, SRAM_SIZE // 1024)
 end)
 
 -- Save state -----------------------------------------------------------------------
 
 local SAVED = {}
-for i = 1, 16 do SAVED[i] = (0x31 + 3 * i) & 0x7f end
+for i = 1, 16 do SAVED[i] = (0x71 + 11 * i) & 0xff end
 
 H.case_body("state-save", function()
     fill_sram()
+    share:write_u8(0, 0x80)
+    share:write_u8(SRAM_SIZE - 1, 0xff)
     program_entries(SAVED)
     io_space:write_u8(0x800f, 3)
     H.check(same(entries(), SAVED) and control() == 3, "the map did not take")
@@ -307,11 +310,12 @@ H.case_body("state-load", function()
     H.wait(function() return H.now() > t + 0.02 end, 1, "the restore")
     H.check(same(entries(), SAVED), "restored entries %s, want %s", list(entries()), list(SAVED))
     H.check(control() == 3, "restored control %02X, want 03", control())
+    check_sram({ { 0, 0x80 }, { SRAM_SIZE - 1, 0xff } }, "after fresh-process restore")
     for slot = 0, 7 do
         local la = (slot << 13) | 0x0123
         local page = SAVED[9 + slot]
         local pa = (page << 13) | 0x0123
-        local device = page < 0x40 and "rom" or "sram"
+        local device = page < 0x40 and "rom" or (page < 0x80 and "pma" or "sram")
         local got, want = program:read_u8(la), expected_byte(device, pa)
         H.check(got == want, "restored read %04X: %02X, want %02X (%s %05X)", la, got, want, device, pa)
     end
@@ -345,12 +349,76 @@ H.case_body("plugin", function()
     -- phys(pc) is the same translation of the stopped PC; here() names it.
     local device, pa = P.translate("pc")
     H.check(P.here() == string.format("%05X: %s", pa, device), "here() reads %q", P.here())
+    -- Preserve five-digit minimum formatting for ROM; upper SRAM naturally
+    -- expands to six digits. The same stopped PC is translated in both maps.
+    for _, page in ipairs({ 0x00, 0x80 }) do
+        local map = {}
+        for i = 1, 16 do map[i] = page end
+        program_entries(map)
+        io_space:write_u8(0x800f, 2)
+        local logical = H.cpu.state["PC"].value
+        local want = (page << 13) | (logical & 0x1fff)
+        local device = page == 0 and "rom" or "sram"
+        H.check(P.here() == string.format("%05X: %s", want, device), "here() format for page %02X", page)
+    end
     -- SRAM reads use physical addresses.
     share:write_u8(0x1234, 0x6b)
-    H.check(P.sram(SRAM_BASE + 0x1234) == 0x6b, "sram(80000h + 1234h) = %s", tostring(P.sram(SRAM_BASE + 0x1234)))
+    H.check(P.sram(SRAM_BASE + 0x1234) == 0x6b, "sram(100000h + 1234h) = %s", tostring(P.sram(SRAM_BASE + 0x1234)))
     H.check(#P.sram(SRAM_BASE + 0x1234, 4) == 4, "sram(addr, 4) length")
-    local ok, err = pcall(P.sram, 0x1000)
-    H.check(not ok and tostring(err):find("outside SRAM", 1, true), "sram(1000h) on: %s", tostring(err))
+    share:write_u8(0, 0x80)
+    share:write_u8(SRAM_SIZE - 1, 0xff)
+    H.check(P.sram(SRAM_BASE) == 0x80 and P.sram(0x1fffff) == 0xff, "SRAM endpoints")
+    for _, address in ipairs({ 0x1000, 0x80000, 0xfffff, 0x200000 }) do
+        local ok, err = pcall(P.sram, address)
+        H.check(not ok and tostring(err):find("outside SRAM", 1, true), "sram(%06X): %s", address, tostring(err))
+    end
+    H.check(not pcall(P.sram, 0x1fffff, 2), "SRAM range overrun accepted")
     return string.format("konaos.translate agrees with the fixture on %d samples through the machine's phys(); here, sram by "
         .. "physical address", checked)
+end)
+
+
+-- Optional execution-level debugger qualification; default seven probes unchanged.
+H.case_body("breakpoints", function()
+    local P = assert(emu.plugin.konaos, "the konaos plugin is not loaded")
+    local cpu = H.cpu
+    H.check(cpu.debug ~= nil, "conditional breakpoint probe needs -debug")
+    for _, page in ipairs({ 0x80, 0x81 }) do
+        local base = (page - 0x80) << 13
+        -- LD A,page / LD (1000h),A / JP0400h. No stack, interrupts or I/O.
+        local code = { 0x3e, page, 0x32, 0x00, 0x10, 0xc3, 0x00, 0x04 }
+        for i, byte in ipairs(code) do share:write_u8(base + 0x400 + i - 1, byte) end
+        share:write_u8(base + 0x1000, 0)
+    end
+    local stops, failure = {}, nil
+    local breakpoint = cpu.debug:bpset(0x400, "phys(pc)==0x100400", "")
+    emu.register_periodic(function()
+        if H.machine.debugger.execution_state ~= "stop" then return end
+        local ok, err = pcall(function()
+            local device, physical = P.translate("pc")
+            stops[#stops + 1] = { pc = cpu.state["PC"].value, physical = physical, device = device }
+        end)
+        if not ok then failure = tostring(err) end
+        cpu.debug:bpclear(breakpoint)
+        cpu.debug:go(0xffffffff)
+    end)
+    local map = {}
+    for i = 1, 16 do map[i] = 0x81 end
+    program_entries(map)
+    io_space:write_u8(0x800f, 2)
+    cpu.state["PC"].value = 0x400
+    H.wait(function() return share:read_u8(0x3000) == 0x81 end, 1, "nonmatching physical-page loop")
+    local t = H.now()
+    H.wait(function() return H.now() > t + 0.03 end, 1, "nonmatching loop iterations")
+    H.check(not failure and #stops == 0, "physical condition stopped in nonmatching page: %s", failure or tostring(#stops))
+    H.trace("breakpoint nonmatch: real CPU loop at logical0400 physical102400 wrote81, zero stops")
+    io_space:write_u8(0, 0x80)
+    H.wait(function() return failure or #stops > 0 end, 1, "matching physical conditional breakpoint")
+    H.check(not failure, "debugger observation: %s", failure or "")
+    H.check(#stops == 1 and stops[1].pc == 0x400 and stops[1].physical == 0x100400 and stops[1].device == "sram",
+        "conditional stop count/identity %d", #stops)
+    H.wait(function() return share:read_u8(0x1000) == 0x80 end, 1, "matching page resumes after debugger stop")
+    H.check(P.sram(0x101000) == 0x80 and P.sram(0x103000) == 0x81, "physical inspection changed loop bytes")
+    H.trace("breakpoint match: stopped logical0400 physical100400 once; resumed real CPU wrote80; both physical reads preserved")
+    return "real conditional bpset0400,phys(pc)==100400 discriminates page81 and80 at the same logical PC; plugin physical inspection and resume agree"
 end)

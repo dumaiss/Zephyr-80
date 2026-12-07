@@ -23,10 +23,14 @@ local events_file
 local function log_events()
     events_file = assert(lio.open(H.dir .. "/events.tsv", "w"))
     events_file:write("kind\ttime\ta\tb\tc\td\n")
-    H.keep(H.io:install_write_tap(0xe0, 0xff, "sound-w", function(offset, data)
+    H.keep(H.io:install_write_tap(0, 0xffff, "sound-w", function(offset, data)
+        offset = offset & 0xff
+        if offset < 0xe0 then return end
         events_file:write(string.format("W\t%.9f\t%02X\t%02X\t\n", H.now(), offset, data))
     end))
-    H.keep(H.io:install_read_tap(0xe0, 0xff, "sound-r", function(offset, data)
+    H.keep(H.io:install_read_tap(0, 0xffff, "sound-r", function(offset, data)
+        offset = offset & 0xff
+        if offset < 0xe0 then return end
         events_file:write(string.format("R\t%.9f\t%02X\t%02X\t\n", H.now(), offset, data))
     end))
 end

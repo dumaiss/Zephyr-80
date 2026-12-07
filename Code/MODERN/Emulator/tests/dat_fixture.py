@@ -3,17 +3,17 @@
 
 The rules below are written out from KonaOS docs/architecture.md sections
 2.7.2 (translation, the register table) and 2.7.4 (programming: low ports
-00h-0Fh, I/O A15 = 0 entries, A15 = 1 with low byte 0Fh the control, seven
+00h-0Fh, I/O A15 = 0 entries, A15 = 1 with low byte 0Fh the control, eight
 page bits, D0 DAT_BANK, D1 MAP_ENABLE, pass mode showing the first 64 KiB
 of ROM).  They import nothing from the C++ model, the Lua probes or the
 KonaOS simulator.  Rows:
 
   MAP e0 .. e15 control logical device physical
         entries (hex), control (hex), a logical address, then `rom` or
-        `sram` and the physical address that logical address translates to
+        `pma` or `sram` and the physical address that logical address translates to
   PORT port value effect index
         an I/O write of `value` at the 16-bit `port`: `entry n` (the entry
-        takes value & 7Fh), `control` (the control register takes value & 3)
+        takes the full byte), `control` (the control register takes value & 3)
         or `none` (nothing changes)
 
     python3 tests/dat_fixture.py           write tests/fixtures/dat.txt
@@ -29,13 +29,13 @@ FIXTURE = HERE / "fixtures" / "dat.txt"
 
 
 def translate(entries, control, logical):
-    """2.7.2: PA = page << 13 | (LA & 1FFFh); pages 00h-3Fh ROM, 40h-7Fh SRAM."""
+    """2.7.2: PA = page << 13 | (LA & 1FFFh); pages 00h-3Fh ROM, 40h-7Fh PMA, 80h-FFh SRAM."""
     if not control & 2:                      # pass mode: the first 64 KiB of ROM
         return "rom", logical
     slot = logical >> 13
     register = slot + (8 if control & 1 else 0)
-    page = entries[register] & 0x7F
-    return ("rom" if page < 0x40 else "sram"), (page << 13) | (logical & 0x1FFF)
+    page = entries[register] & 0xFF
+    return ("rom" if page < 0x40 else "pma" if page < 0x80 else "sram"), (page << 13) | (logical & 0x1FFF)
 
 
 def port_effect(port):
@@ -52,11 +52,12 @@ def port_effect(port):
 
 def map_rows():
     rng = random.Random(1302)
-    sets = [[0x40 + i for i in range(16)],
-            [0x00, 0x41, 0x52, 0x03, 0x54, 0x45, 0x16, 0x7F, 0x00, 0x60, 0x2F, 0x7A, 0x1B, 0x7C, 0x2D, 0x7F],
-            [0x00] * 16, [0x3F] * 16, [0x40] * 16, [0x7F] * 16,
-            [0x3F, 0x40] * 8, [0x40, 0x3F] * 8]
-    sets += [[rng.randrange(128) for _ in range(16)] for _ in range(6)]
+    sets = [[0x80 + i for i in range(16)],
+            [0x00, 0x3F, 0x40, 0x7F, 0x80, 0xFE, 0xFF, 0x81,
+             0xFF, 0xFE, 0x80, 0x7F, 0x40, 0x3F, 0x00, 0x82]]
+    sets += [[p] * 16 for p in (0x00, 0x3F, 0x40, 0x7F, 0x80, 0xFE, 0xFF)]
+    sets += [[0x3F, 0x40] * 8, [0x7F, 0x80] * 8, [0xFE, 0xFF] * 8]
+    sets += [[rng.randrange(256) for _ in range(16)] for _ in range(6)]
     rows = []
     offsets = (0x0000, 0x0001, 0x0123, 0x0FFF, 0x1000, 0x1FFE, 0x1FFF)
     for entries in sets:
@@ -64,9 +65,9 @@ def map_rows():
             for slot in range(8):
                 for off in rng.sample(offsets, 4):
                     rows.append((entries, control, (slot << 13) | off))
-    # Every page number reaches every entry: entry i holds page (p + i) mod 128.
-    for p in range(128):
-        entries = [(p + i) & 0x7F for i in range(16)]
+    # Every page number reaches every entry: entry i holds page (p + i) mod 256.
+    for p in range(256):
+        entries = [(p + i) & 0xFF for i in range(16)]
         for control in (2, 3):
             for slot in range(8):
                 rows.append((entries, control, (slot << 13) | rng.randrange(0x2000)))
@@ -79,8 +80,8 @@ def map_rows():
 
 def port_rows():
     lows = list(range(0x20)) + [0x20, 0x22, 0x40, 0x70, 0x80, 0xAF, 0xE0, 0xF0, 0xFF]
-    highs = (0x00, 0x01, 0x2A, 0x55, 0x7E, 0x7F, 0x80, 0x81, 0xAA, 0xFE, 0xFF)
-    values = (0x00, 0x5A, 0xFF, 0x3F)
+    highs = (0x00, 0x01, 0x0F, 0x2A, 0x55, 0x7E, 0x7F, 0x80, 0x81, 0xAA, 0xFE, 0xFF)
+    values = (0x00, 0x3F, 0x40, 0x7F, 0x80, 0xFE, 0xFF)
     out = []
     for low in lows:
         for high in highs:

@@ -49,14 +49,19 @@ end
 -- Symbols and bank-aware breakpoints -----------------------------------------------
 
 local cpu = H.cpu
-local latch = emu.item(H.machine.devices[":"].items["0/m_latch"])
-local status = emu.item(H.machine.devices[":vdp"].items["0/m_stat_reg"])
+-- These dormant legacy debugger cases use a retired latch model. Do not
+-- initialize their state for the current save/restore cases.
+local latch, status
+if H.case == "debug-banks" or H.case == "debug-timing" then
+    latch = emu.item(H.machine.devices[":"].items["0/m_latch"])
+    status = emu.item(H.machine.devices[":vdp"].items["0/m_stat_reg"])
+end
 
 -- Stops: the harness's periodic callback runs while the debugger is stopped
 -- (debugcpu's wait loop); each stop is recorded and execution resumed.
 local stops = {}
 local on_stop
-if cpu.debug then
+if latch and cpu.debug then
 	emu.register_periodic(function()
 		if H.machine.debugger.execution_state ~= "stop" then return end
 		local pc = cpu.state["PC"].value
@@ -317,7 +322,9 @@ local function line_state()
 end
 
 local sound = {}
-H.keep(H.io:install_write_tap(0xe0, 0xff, "dev-sound", function(offset, data)
+H.keep(H.io:install_write_tap(0, 0xffff, "dev-sound", function(offset, data)
+    offset = offset & 0xff
+    if offset < 0xe0 then return end
 	sound[#sound + 1] = string.format("%.9f %02X %02X", H.now(), offset & 0xff, data)
 end))
 

@@ -44,7 +44,9 @@ end
 
 local last_write = 0
 local writes = 0
-H.keep(H.io:install_write_tap(0xa0, 0xa3, "vdp-activity", function()
+H.keep(H.io:install_write_tap(0, 0xffff, "vdp-activity", function(offset)
+    local low = offset & 0xff
+    if low < 0xa0 or low > 0xa3 then return end
     last_write = H.now()
     writes = writes + 1
 end))
@@ -334,7 +336,8 @@ local function run_gfxtest()
 
     -- timing: the R#16 = 15 markers on the control port (the program's own timing marks).
     local marks, prev = {}, nil
-    local mark_tap = H.io:install_write_tap(0xa1, 0xa1, "gfx-marks", function(offset, data)
+    local mark_tap = H.io:install_write_tap(0, 0xffff, "gfx-marks", function(offset, data)
+        if (offset & 0xff) ~= 0xa1 then return end
         if prev == 0x0f and data == 0x90 then marks[#marks + 1] = H.now() end
         prev = data
     end)
@@ -361,7 +364,8 @@ local function run_gfxtest()
     -- pages: the async order, the page switch, frame pacing, the flip, the partial present.
     local function color_of(i) return V.palette_rgb(i) & 0xffffff end
     local frame_marks = {}
-    local pages_tap = H.io:install_write_tap(0xa1, 0xa1, "gfx-pmarks", function(offset, data)
+    local pages_tap = H.io:install_write_tap(0, 0xffff, "gfx-pmarks", function(offset, data)
+        if (offset & 0xff) ~= 0xa1 then return end
         if prev == 0x0f and data == 0x90 then frame_marks[#frame_marks + 1] = H.now() end
         prev = data
     end)
