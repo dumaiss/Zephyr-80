@@ -58,12 +58,12 @@ MAME_PLUGINS = ("boot.lua", "plugin.schema", "json", "konaos")
 
 # The starter card: (checkout, path, 8.3 name).
 CARD_PROGRAMS = (
-    ("konaos", "build/user/hello.exe", "HELLO.EXE"),
-    ("konaos", "build/user/joy.exe", "JOY.EXE"),
-    ("konaos", "build/user/mouse.exe", "MOUSE.EXE"),
-    ("konaos", "build/user/sound.exe", "SOUND.EXE"),
-    ("konaos", "build/user/gfx_mouse.exe", "GFXMOUSE.EXE"),
-    ("konaos", "build/user/hwtest.exe", "HWTEST.EXE"),
+    ("konaos", "build/sys/user/hello.exe", "HELLO.EXE"),
+    ("konaos", "build/sys/user/joy.exe", "JOY.EXE"),
+    ("konaos", "build/sys/user/mouse.exe", "MOUSE.EXE"),
+    ("konaos", "build/sys/user/sound.exe", "SOUND.EXE"),
+    ("konaos", "build/sys/user/gfx_mouse.exe", "GFXMOUSE.EXE"),
+    ("konaos", "build/sys/user/hwtest.exe", "HWTEST.EXE"),
     ("konaos", "UserSoftware/KonaEdit/build/user/kedit.exe", "KEDIT.EXE"),
     ("konaos", "UserSoftware/KonaCommander/build/user/kc.exe", "KC.EXE"),
     ("konaos", "UserSoftware/GfxDemo/build/user/gfxdemo.exe", "GFXDEMO.EXE"),

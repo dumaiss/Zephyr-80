@@ -118,8 +118,8 @@ From `Code/MODERN/Emulator`, with the release binary and the KonaOS programs
 built (the card programs are the build outputs of the KonaOS checkout):
 
 ```sh
-make -C mame SUBTARGET=pbitz BUILDDIR=build-release -j8     # mame/mamepbitz
-make -C /path/to/ZephyrOS build/konaos.bin build/user/hello.exe \
+make -C mame SUBTARGET=pbitz BUILDDIR=build-release DEBUG=0 -j4     # mame/mamepbitz
+make -C /path/to/ZephyrOS build/konaos.bin build/sys/user/hello.exe \
   && make -C /path/to/ZephyrOS \
   && make -C /path/to/ZephyrOS/UserSoftware/KonaEdit \
   && make -C /path/to/ZephyrOS/UserSoftware/KonaCommander \
