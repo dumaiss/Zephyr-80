@@ -1,0 +1,22 @@
+{
+  "Z80_IO_DECODE": {
+    "compiled": true,
+    "simulated": true,
+    "status": "passed",
+    "source_sha256": "0958fdaa71e54bf0ad0865b8b23ee9f18116a44c2021e79247a824d290eaf500",
+    "vectors": 7362,
+    "device": "g22v10",
+    "fuses": 5892,
+    "jedec_sha256": "1f59099ed02a082c44774ac86517bba8d80d571ca91866635e9af975f43d0ac7"
+  },
+  "Z80_MEM_DECODE": {
+    "compiled": true,
+    "simulated": true,
+    "status": "passed",
+    "source_sha256": "0d034dd37900767537bf57225bd93a761e36b23fd42cf973e20d78ec311f87b7",
+    "vectors": 2048,
+    "device": "g22v10",
+    "fuses": 5892,
+    "jedec_sha256": "7dbfd81e8a6b4919ef63d7cbd0bc3a13a8f93fbedb3bb874e20618eac2d56db1"
+  }
+}

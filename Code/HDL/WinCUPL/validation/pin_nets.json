@@ -1,0 +1,490 @@
+{
+  "J1": {
+    "40": {
+      "function": "VCC_40",
+      "net": "+5V"
+    },
+    "36": {
+      "function": "RS0_36",
+      "net": "/CPU and Address Decoding/A0"
+    },
+    "38": {
+      "function": "RS1_38",
+      "net": "/CPU and Address Decoding/A1"
+    },
+    "1": {
+      "function": "RS2_1",
+      "net": "/CPU and Address Decoding/A2"
+    },
+    "3": {
+      "function": "RS3_3",
+      "net": "/CPU and Address Decoding/A3"
+    },
+    "35": {
+      "function": "MA0_35",
+      "net": "/CPU and Address Decoding/CPU_A13"
+    },
+    "37": {
+      "function": "MA1_37",
+      "net": "/CPU and Address Decoding/CPU_A14"
+    },
+    "39": {
+      "function": "MA2_39",
+      "net": "/CPU and Address Decoding/CPU_A15"
+    },
+    "31": {
+      "function": "D8_31",
+      "net": "/CPU and Address Decoding/D0"
+    },
+    "32": {
+      "function": "D9_32",
+      "net": "/CPU and Address Decoding/D1"
+    },
+    "33": {
+      "function": "D10_33",
+      "net": "/CPU and Address Decoding/D2"
+    },
+    "10": {
+      "function": "D3_10",
+      "net": "/CPU and Address Decoding/D3"
+    },
+    "11": {
+      "function": "D4_11",
+      "net": "/CPU and Address Decoding/D4"
+    },
+    "12": {
+      "function": "D5_12",
+      "net": "/CPU and Address Decoding/D5"
+    },
+    "29": {
+      "function": "D6_29",
+      "net": "/CPU and Address Decoding/D6"
+    },
+    "30": {
+      "function": "D7_30",
+      "net": "/CPU and Address Decoding/D7"
+    },
+    "2": {
+      "function": "MA3_2",
+      "net": "/CPU and Address Decoding/DAT_BANK"
+    },
+    "6": {
+      "function": "R/~{W}_6",
+      "net": "/CPU and Address Decoding/DAT_RW"
+    },
+    "17": {
+      "function": "MO3_17",
+      "net": "/CPU and Address Decoding/MO3"
+    },
+    "18": {
+      "function": "MO4_18",
+      "net": "/CPU and Address Decoding/MO4"
+    },
+    "19": {
+      "function": "MO5_19",
+      "net": "/CPU and Address Decoding/MO5"
+    },
+    "22": {
+      "function": "MO6_22",
+      "net": "/CPU and Address Decoding/MO6"
+    },
+    "23": {
+      "function": "MO7_23",
+      "net": "/CPU and Address Decoding/MO7"
+    },
+    "24": {
+      "function": "MO8_24",
+      "net": "/CPU and Address Decoding/MO8"
+    },
+    "25": {
+      "function": "MO9_25",
+      "net": "/CPU and Address Decoding/MO9"
+    },
+    "26": {
+      "function": "MO10_26",
+      "net": "/CPU and Address Decoding/MO10"
+    },
+    "4": {
+      "function": "~{CS}_4",
+      "net": "/CPU and Address Decoding/~{DAT_CS}"
+    },
+    "5": {
+      "function": "~{STROBE}_5",
+      "net": "/CPU and Address Decoding/~{DAT_STROBE}"
+    },
+    "13": {
+      "function": "~{MM}_13",
+      "net": "/CPU and Address Decoding/~{MAP_MODE}"
+    },
+    "20": {
+      "function": "GND_20",
+      "net": "GND"
+    },
+    "21": {
+      "function": "~{ME}_21",
+      "net": "GND"
+    },
+    "7": {
+      "function": "D0_7",
+      "net": "Net-(J1CPU Interface-D0)"
+    },
+    "8": {
+      "function": "D1_8",
+      "net": "Net-(J1CPU Interface-D1)"
+    },
+    "9": {
+      "function": "D2_9",
+      "net": "Net-(J1CPU Interface-D2)"
+    },
+    "34": {
+      "function": "D11_34",
+      "net": "Net-(J1CPU Interface-D11)"
+    },
+    "14": {
+      "function": "MO0_14",
+      "net": "unconnected-(J1CPU Interface-MO0-Pad14)"
+    },
+    "15": {
+      "function": "MO1_15",
+      "net": "unconnected-(J1CPU Interface-MO1-Pad15)"
+    },
+    "16": {
+      "function": "MO2_16",
+      "net": "unconnected-(J1CPU Interface-MO2-Pad16)"
+    },
+    "27": {
+      "function": "MO11_27",
+      "net": "unconnected-(J1CPU Interface-MO11-Pad27)"
+    },
+    "28": {
+      "function": "NC_28",
+      "net": "unconnected-(J1CPU Interface-NC-Pad28)"
+    }
+  },
+  "U2": {
+    "24": {
+      "function": "VCC_24",
+      "net": "+5V"
+    },
+    "4": {
+      "function": "I4_4",
+      "net": "/CPU and Address Decoding/A4"
+    },
+    "3": {
+      "function": "I3_3",
+      "net": "/CPU and Address Decoding/A5"
+    },
+    "2": {
+      "function": "I2_2",
+      "net": "/CPU and Address Decoding/A6"
+    },
+    "10": {
+      "function": "I10_10",
+      "net": "/CPU and Address Decoding/A7"
+    },
+    "1": {
+      "function": "I1/CLK_1",
+      "net": "/CPU and Address Decoding/CLK_10M"
+    },
+    "11": {
+      "function": "I11_11",
+      "net": "/CPU and Address Decoding/CPU_A15"
+    },
+    "17": {
+      "function": "IO17_17",
+      "net": "/CPU and Address Decoding/CS_SEL0"
+    },
+    "18": {
+      "function": "IO18_18",
+      "net": "/CPU and Address Decoding/CS_SEL1"
+    },
+    "19": {
+      "function": "IO19_19",
+      "net": "/CPU and Address Decoding/CS_SEL2"
+    },
+    "20": {
+      "function": "IO20_20",
+      "net": "/CPU and Address Decoding/CS_SEL3"
+    },
+    "21": {
+      "function": "IO21_21",
+      "net": "/CPU and Address Decoding/DAT_RW"
+    },
+    "23": {
+      "function": "IO23_23",
+      "net": "/CPU and Address Decoding/~{DAT_CS}"
+    },
+    "22": {
+      "function": "IO22_22",
+      "net": "/CPU and Address Decoding/~{DAT_STROBE}"
+    },
+    "5": {
+      "function": "I5_5",
+      "net": "/CPU and Address Decoding/~{IORQ}"
+    },
+    "6": {
+      "function": "I6_6",
+      "net": "/CPU and Address Decoding/~{M1}"
+    },
+    "14": {
+      "function": "IO14_14",
+      "net": "/CPU and Address Decoding/~{MMU_CTRL}"
+    },
+    "8": {
+      "function": "I8_8",
+      "net": "/CPU and Address Decoding/~{RD}"
+    },
+    "9": {
+      "function": "I9_9",
+      "net": "/CPU and Address Decoding/~{RESET}"
+    },
+    "16": {
+      "function": "IO16_16",
+      "net": "/CPU and Address Decoding/~{WAIT}"
+    },
+    "7": {
+      "function": "I7_7",
+      "net": "/CPU and Address Decoding/~{WR}"
+    },
+    "12": {
+      "function": "GND_12",
+      "net": "GND"
+    },
+    "13": {
+      "function": "I13_13",
+      "net": "unconnected-(U2-I13-Pad13)"
+    },
+    "15": {
+      "function": "IO15_15",
+      "net": "unconnected-(U2-IO15-Pad15)"
+    }
+  },
+  "U4": {
+    "32": {
+      "function": "VDD_32",
+      "net": "+5V"
+    },
+    "12": {
+      "function": "A0_12",
+      "net": "/CPU and Address Decoding/A0"
+    },
+    "11": {
+      "function": "A1_11",
+      "net": "/CPU and Address Decoding/A1"
+    },
+    "10": {
+      "function": "A2_10",
+      "net": "/CPU and Address Decoding/A2"
+    },
+    "9": {
+      "function": "A3_9",
+      "net": "/CPU and Address Decoding/A3"
+    },
+    "8": {
+      "function": "A4_8",
+      "net": "/CPU and Address Decoding/A4"
+    },
+    "7": {
+      "function": "A5_7",
+      "net": "/CPU and Address Decoding/A5"
+    },
+    "6": {
+      "function": "A6_6",
+      "net": "/CPU and Address Decoding/A6"
+    },
+    "5": {
+      "function": "A7_5",
+      "net": "/CPU and Address Decoding/A7"
+    },
+    "27": {
+      "function": "A8_27",
+      "net": "/CPU and Address Decoding/A8"
+    },
+    "26": {
+      "function": "A9_26",
+      "net": "/CPU and Address Decoding/A9"
+    },
+    "23": {
+      "function": "A10_23",
+      "net": "/CPU and Address Decoding/A10"
+    },
+    "25": {
+      "function": "A11_25",
+      "net": "/CPU and Address Decoding/A11"
+    },
+    "4": {
+      "function": "A12_4",
+      "net": "/CPU and Address Decoding/A12"
+    },
+    "13": {
+      "function": "DQ0_13",
+      "net": "/CPU and Address Decoding/D0"
+    },
+    "14": {
+      "function": "DQ1_14",
+      "net": "/CPU and Address Decoding/D1"
+    },
+    "15": {
+      "function": "DQ2_15",
+      "net": "/CPU and Address Decoding/D2"
+    },
+    "17": {
+      "function": "DQ3_17",
+      "net": "/CPU and Address Decoding/D3"
+    },
+    "18": {
+      "function": "DQ4_18",
+      "net": "/CPU and Address Decoding/D4"
+    },
+    "19": {
+      "function": "DQ5_19",
+      "net": "/CPU and Address Decoding/D5"
+    },
+    "20": {
+      "function": "DQ6_20",
+      "net": "/CPU and Address Decoding/D6"
+    },
+    "21": {
+      "function": "DQ7_21",
+      "net": "/CPU and Address Decoding/D7"
+    },
+    "2": {
+      "function": "A16_2",
+      "net": "/CPU and Address Decoding/MO3"
+    },
+    "30": {
+      "function": "A17_30",
+      "net": "/CPU and Address Decoding/MO4"
+    },
+    "1": {
+      "function": "A18_1",
+      "net": "/CPU and Address Decoding/MO5"
+    },
+    "28": {
+      "function": "A13_28",
+      "net": "/CPU and Address Decoding/MO8"
+    },
+    "29": {
+      "function": "A14_29",
+      "net": "/CPU and Address Decoding/MO9"
+    },
+    "3": {
+      "function": "A15_3",
+      "net": "/CPU and Address Decoding/MO10"
+    },
+    "24": {
+      "function": "*OE_24",
+      "net": "/CPU and Address Decoding/~{RD}"
+    },
+    "22": {
+      "function": "*CE_22",
+      "net": "/CPU and Address Decoding/~{ROM_CS}"
+    },
+    "31": {
+      "function": "*WE_31",
+      "net": "/CPU and Address Decoding/~{WR}"
+    },
+    "16": {
+      "function": "VSS_16",
+      "net": "GND"
+    }
+  },
+  "U5": {
+    "24": {
+      "function": "VCC_24",
+      "net": "+5V"
+    },
+    "13": {
+      "function": "I13_13",
+      "net": "/CPU and Address Decoding/CART_DETECT"
+    },
+    "1": {
+      "function": "I1/CLK_1",
+      "net": "/CPU and Address Decoding/CLK_10M"
+    },
+    "8": {
+      "function": "I8_8",
+      "net": "/CPU and Address Decoding/D0"
+    },
+    "9": {
+      "function": "I9_9",
+      "net": "/CPU and Address Decoding/D1"
+    },
+    "18": {
+      "function": "IO18_18",
+      "net": "/CPU and Address Decoding/DAT_BANK"
+    },
+    "6": {
+      "function": "I6_6",
+      "net": "/CPU and Address Decoding/MO6"
+    },
+    "7": {
+      "function": "I7_7",
+      "net": "/CPU and Address Decoding/MO7"
+    },
+    "20": {
+      "function": "IO20_20",
+      "net": "/CPU and Address Decoding/~{CART_CS}"
+    },
+    "19": {
+      "function": "IO19_19",
+      "net": "/CPU and Address Decoding/~{MAP_MODE}"
+    },
+    "10": {
+      "function": "I10_10",
+      "net": "/CPU and Address Decoding/~{MMU_CTRL}"
+    },
+    "3": {
+      "function": "I3_3",
+      "net": "/CPU and Address Decoding/~{MREQ}"
+    },
+    "4": {
+      "function": "I4_4",
+      "net": "/CPU and Address Decoding/~{RD}"
+    },
+    "2": {
+      "function": "I2_2",
+      "net": "/CPU and Address Decoding/~{RESET}"
+    },
+    "21": {
+      "function": "IO21_21",
+      "net": "/CPU and Address Decoding/~{ROM_CS}"
+    },
+    "22": {
+      "function": "IO22_22",
+      "net": "/CPU and Address Decoding/~{SRAMH_CS}"
+    },
+    "23": {
+      "function": "IO23_23",
+      "net": "/CPU and Address Decoding/~{SRAML_CS}"
+    },
+    "5": {
+      "function": "I5_5",
+      "net": "/CPU and Address Decoding/~{WR}"
+    },
+    "12": {
+      "function": "GND_12",
+      "net": "GND"
+    },
+    "11": {
+      "function": "I11_11",
+      "net": "unconnected-(U5-I11-Pad11)"
+    },
+    "14": {
+      "function": "IO14_14",
+      "net": "unconnected-(U5-IO14-Pad14)"
+    },
+    "15": {
+      "function": "IO15_15",
+      "net": "unconnected-(U5-IO15-Pad15)"
+    },
+    "16": {
+      "function": "IO16_16",
+      "net": "unconnected-(U5-IO16-Pad16)"
+    },
+    "17": {
+      "function": "IO17_17",
+      "net": "unconnected-(U5-IO17-Pad17)"
+    }
+  }
+}

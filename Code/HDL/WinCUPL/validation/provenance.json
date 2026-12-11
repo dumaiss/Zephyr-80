@@ -1,0 +1,46 @@
+[
+  {
+    "source": "/home/kitamura/Documents/Zephyr-80/Schem/Zephyr-80-CPU/Zephyr-80-CPU.kicad_sch",
+    "sha256": "89d101f448f9f891028fb5b49d87e209c0ebca4985d758c6fc1ad41f8218fb51",
+    "matches_current_saved_file": true
+  },
+  {
+    "source": "/home/kitamura/Documents/Zephyr-80/Schem/Zephyr-80-CPU/CPU_AddressDecoding.kicad_sch",
+    "sha256": "0dce1ca458a1b6907e1a66c19d5c686a57ca548780777fc1c93c104bb05878d1",
+    "matches_current_saved_file": true
+  },
+  {
+    "source": "/home/kitamura/Documents/Zephyr-80/Schem/Zephyr-80-CPU/pBITzBusInterface.kicad_sch",
+    "sha256": "9cb4f912aff817ccba03c896db510d366a31287dc7f3eadcab84802b06e19d39",
+    "matches_current_saved_file": true
+  },
+  {
+    "source": "/home/kitamura/Documents/Zephyr-80/Schem/Zephyr-80-CPU/Zephyr-80-CPU.kicad_pcb",
+    "sha256": "85d3c431689c198c3f7d309de84b3b2e4f5d264bbc3a07a3203404ad40ac7c02",
+    "matches_current_saved_file": true
+  },
+  {
+    "source": "/home/kitamura/Documents/Zephyr-80/Schem/Zephyr-80-CPU/Zephyr-80-CPU.kicad_pro",
+    "sha256": "a27718eadfb0ac367f51361ea4b7c74ec41a04cf820655dbe80a1c5c9c50cc33",
+    "matches_current_saved_file": true
+  },
+  {
+    "source": "/home/kitamura/Documents/Zephyr-80/Code/HDL/WinCUPL/src/IO_DECODER.pld",
+    "sha256": "42f8b3f0c46f23960b36d70f741308b680f04c8a7d1d6010b39426652eeafb05",
+    "matches_current_file": true
+  },
+  {
+    "source": "/home/kitamura/Documents/Zephyr-80/Code/HDL/WinCUPL/src/MEM_DECODER.pld",
+    "sha256": "272394af88f5aabf9c7257373e49b77febee903892bbe363354af57b1a2ab042",
+    "matches_current_file": true
+  },
+  {
+    "source": "/home/kitamura/Documents/KonaOS/platform/zephyr80/public/hardware.h",
+    "sha256": "8cfebd497a4794bd21014d7f1536aa65b24ac41665a20c31f61d898cfdc1a711"
+  },
+  {
+    "source": "/home/kitamura/.codex/attachments/20803520-7b89-42fd-bd9b-345ed8560984/Pasted text.txt",
+    "sha256": "b2a82ac949a9dbddaddd1a46dd3b41f861a3c0d2041968eba6fdb681e33b974d",
+    "interpretation": "Two concatenated programs; second exactly matches corrected U2 source. User selected ROM-at-bottom U5."
+  }
+]

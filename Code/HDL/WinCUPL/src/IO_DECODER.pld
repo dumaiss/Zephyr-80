@@ -1,52 +1,62 @@
 Name     Z80_IO_DECODE;
-Partno   006;
-Date     2026-01-18;
-Revision 03;
-Designer HomeBrew;
-Company  Z80 Project;
-Assembly IO Board;
-Location U_IO_GAL;
+PartNo   U2;
+Location U2;
 Device   g22v10;
-
-/* ----------------------------------------------------------- */
-/* Inputs */
-/* ----------------------------------------------------------- */
-Pin 1  = A7;
-Pin 2  = A6;
-Pin 3  = A5;
-Pin 4  = A4;
-
-/* Control Signals (Active Low on Bus) */
-Pin 5  = !IORQ;
-Pin 6  = !M1;
-Pin 7  = !WR;
-Pin 8  = !RD;
-
-/* RESET Logic:
-   The Z80 /RESET pin is Active Low.
-   Pin 8 = !RESET means the variable 'RESET' is TRUE when Pin 8 is LOW.
-*/
-Pin 9  = !RESET;
+Date     2026-12-11;
+Revision 01;
+Designer Kitamura;
+Company  Zephyr;
+Assembly Zephyr80;
 
 
-/* ----------------------------------------------------------- */
-/* Outputs (Active Low Chip Selects) */
-/* ----------------------------------------------------------- */
+PIN 1          = CLK;
+PIN 2          = A6;
+PIN 3          = A5;
+PIN 4          = A4;
+PIN 5          = IORQ_N;
+PIN 6          = M1_N;
+PIN 7          = WR_N;
+PIN 8          = RD_N;
+PIN 9          = RESET_N;
+PIN 10         = A7;
+PIN 11         = CPU_A15;
+/* Pin 13 is a dedicated input, unused. */
+PIN 14         = !MMU_CTRL;
+PIN 15         = DAT_FINISHED;
+PIN 16         = WAIT_N;
+PIN 17         = CS_SEL0;
+PIN 18         = CS_SEL1;
+PIN 19         = CS_SEL2;
+PIN 20         = CS_SEL3;
+PIN 21         = DAT_RW;
+PIN 22         = !DAT_PULSE;
+PIN 23         = !DAT_SEL;
+FIELD IO_ADDR  = [CS_SEL3..0];
 
-/* Memory Banking Latch Control */
-Pin 23 = !CS_MEMBANK_WR; /* Write: Clocks the 74HC273 (Rising Edge) */
-Pin 22 = !CS_MEMBANK_RD; /* Read:  Enables the 74HC244 (Active Low Level) */
+IO_CYCLE       = RESET_N & !IORQ_N & M1_N;
+IO_WR          = IO_CYCLE & !WR_N & RD_N;
+IO_RD          = IO_CYCLE & !RD_N & WR_N;
+MMU_WINDOW     = !A7 & !A6 & !A5 & !A4;
+DAT_WRITE      = IO_WR & MMU_WINDOW & !CPU_A15;
+MMU_CTRL       = IO_WR & MMU_WINDOW & CPU_A15;
 
-/* New Outputs for 74LS138 */
-Pin [20, 19, 18, 17] = [SEL3..0];  /* Grouping pins 17 to 20 */
-
-
-/* Define the bit field */
-FIELD IO_ADDR = [SEL3..0];
-
-/* ----------------------------------------------------------- */
-/* Logic Equations */
-/* ----------------------------------------------------------- */
+/* State tuple (SEL,PULSE,FINISHED), on rising CLK:
+ * idle 000 -> setup 100 -> strobe 110 -> hold 101 -> complete 001.
+ * Complete persists while the same DAT write remains asserted, including
+ * an externally extended WAIT. An inactive write returns all bits to 0.
+ * Full-clock setup, pulse and hold; no combinational strobe decoding.
+ */
+DAT_SEL.D      = DAT_WRITE & !DAT_FINISHED;
+DAT_PULSE.D    = DAT_WRITE & DAT_SEL & !DAT_PULSE & !DAT_FINISHED;
+DAT_FINISHED.D = DAT_WRITE & (DAT_FINISHED # DAT_PULSE);
+DAT_SEL.AR     = !RESET_N;
+DAT_PULSE.AR   = !RESET_N;
+DAT_FINISHED.AR = !RESET_N;
+/* Unconnected pin 15 uses internal register feedback, never external drive. */
+DAT_FINISHED.OE = 'b'0;
+DAT_RW         = 'b'0;
+WAIT_N         = 'b'0;
+WAIT_N.OE      = RESET_N & DAT_SEL;
 
 /* --- Address Decoding Blocks --- */
 Block_00 = !A7 & !A6 & !A5 & !A4; /* $00-$0F */
@@ -66,32 +76,11 @@ Block_D0 =  A7 &  A6 & !A5 & A4;  /* $D0-$DF */
 Block_E0 =  A7 &  A6 &  A5 & !A4; /* $E0-$EF */
 Block_F0 =  A7 &  A6 &  A5 & A4;  /* $F0-$FF */
 
-/* --- Cycle Definitions --- */
-
-/* Standard IO Cycle: IORQ Low, M1 High, RESET High */
-StdIO_Cycle = IORQ & !M1 & !RESET;
-
-/* Interrupt Acknowledge Cycle: IORQ Low, M1 Low (Active), RESET High */
-IntAck_Cycle = IORQ & M1 & !RESET;
-
-/* --- 2. Memory Banking ($00-$1F) --- */
-/* Write: ValidIO + Block00 + Write Strobe */
-CS_MEMBANK_WR = StdIO_Cycle & Block_00 & WR;
-
-/* Read: ValidIO + Block00 + Read Strobe */
-CS_MEMBANK_RD = StdIO_Cycle & Block_00 & RD;
-
-/* --- 3. Standard Peripherals --- */
-
-/* Logic Equations */
-IO_EN = StdIO_Cycle & (Block_20 # Block_30 # Block_40 # Block_60 # 
-                      Block_A0 # Block_B0 # Block_E0 # Block_F0);
-
 /* Assign values to the field based on the active Block */
-IO_ADDR =  StdIO_Cycle & 'b'0010 & Block_20                    /* SIO0 */  
-         # StdIO_Cycle & 'b'0011 & Block_30                    /* SIO1 */         
-         # StdIO_Cycle & 'b'0100 & Block_40                    /* CTC */
-         # StdIO_Cycle & 'b'0110 & Block_60                    /* CART_IO */
-         # StdIO_Cycle & 'b'1010 & (Block_A0 # Block_B0)       /* VDP */
-         # StdIO_Cycle & 'b'1110 & (Block_E0 # Block_F0) & WR  /* SOUND */
-         # StdIO_Cycle & 'b'1110 & (Block_E0 # Block_F0) & RD; /* CTRL */
+IO_ADDR =  IO_CYCLE & 'b'0010 & Block_20                    /* SIO0 */
+         # IO_CYCLE & 'b'0011 & Block_30                    /* SIO1 */
+         # IO_CYCLE & 'b'0100 & Block_40                    /* CTC */
+         # IO_CYCLE & 'b'0110 & Block_60                    /* CART_IO */
+         # IO_CYCLE & 'b'1010 & (Block_A0 # Block_B0)       /* VDP */
+         # IO_CYCLE & 'b'1110 & (Block_E0 # Block_F0) & IO_WR  /* SOUND */
+         # IO_CYCLE & 'b'1110 & (Block_E0 # Block_F0) & IO_RD; /* CTRL */

@@ -76,7 +76,52 @@
           "width": 0.0
         }
       ],
-      "drc_exclusions": [],
+      "drc_exclusions": [
+        [
+          "courtyards_overlap|132880000|63500000|a03721a3-4f82-49b8-8302-ed022971de5a|cd25ba3d-9b71-4fdf-a102-a884bae2ff95",
+          "Part under the chip by design"
+        ],
+        [
+          "courtyards_overlap|152625000|63995000|4ef82d7f-9f37-48e6-88e6-78e80c8091dc|88fd4b3d-04ae-4cc2-90c3-094faf27ba74",
+          "Part under the chip by design"
+        ],
+        [
+          "courtyards_overlap|152625000|66495000|88fd4b3d-04ae-4cc2-90c3-094faf27ba74|b55b2af7-26ed-4d8f-9412-98531f16a568",
+          "Part under the chip by design"
+        ],
+        [
+          "courtyards_overlap|152625000|67995000|88fd4b3d-04ae-4cc2-90c3-094faf27ba74|ada5dc97-8a35-46b5-bd74-e3da1a9e45b4",
+          "Part under the chip by design"
+        ],
+        [
+          "courtyards_overlap|152625000|72745000|88fd4b3d-04ae-4cc2-90c3-094faf27ba74|e1c362df-0298-42b9-bb36-d953c91d7b70",
+          "Part under the chip by design"
+        ],
+        [
+          "courtyards_overlap|152625000|74245000|3cd32d98-6adf-4677-94ff-6a59a2fdf855|88fd4b3d-04ae-4cc2-90c3-094faf27ba74",
+          "Part under the chip by design"
+        ],
+        [
+          "courtyards_overlap|166875000|56495000|c0061ea7-c184-42ce-87ce-4cd801e57356|fecaf49b-dadc-4488-a17c-3f8538b78add",
+          "Part under the chip by design"
+        ],
+        [
+          "courtyards_overlap|177875000|59245000|5f799826-2375-412b-8640-2a2e70120e1a|74286e40-873e-4000-82a5-d0f72f711ac5",
+          "Part under the chip by design"
+        ],
+        [
+          "silk_edge_clearance|129914864|121188481|618e829b-b50e-48e4-a109-e1fc32971247|bb632757-11dc-4e9c-9724-85155818b420",
+          ""
+        ],
+        [
+          "silk_edge_clearance|223914864|121188481|618e829b-b50e-48e4-a109-e1fc32971247|795ffa3b-7c9d-4e9b-8feb-b3985ee8de0f",
+          ""
+        ],
+        [
+          "silk_edge_clearance|223914864|121188481|618e829b-b50e-48e4-a109-e1fc32971247|bbfc4755-98a3-4b52-9428-1cc0290a2ac5",
+          ""
+        ]
+      ],
       "meta": {
         "version": 2
       },
@@ -178,6 +223,7 @@
         {
           "td_allow_use_two_tracks": true,
           "td_curve_segcount": 0,
+          "td_enabled": false,
           "td_height_ratio": 1.0,
           "td_length_ratio": 0.5,
           "td_maxheight": 2.0,
@@ -189,6 +235,7 @@
         {
           "td_allow_use_two_tracks": true,
           "td_curve_segcount": 0,
+          "td_enabled": false,
           "td_height_ratio": 1.0,
           "td_length_ratio": 0.5,
           "td_maxheight": 2.0,
@@ -200,6 +247,7 @@
         {
           "td_allow_use_two_tracks": true,
           "td_curve_segcount": 0,
+          "td_enabled": false,
           "td_height_ratio": 1.0,
           "td_length_ratio": 0.5,
           "td_maxheight": 2.0,
@@ -497,6 +545,7 @@
       "pin_to_pin": "warning",
       "power_pin_not_driven": "error",
       "same_local_global_label": "warning",
+      "same_local_global_power": "warning",
       "similar_label_and_power": "warning",
       "similar_labels": "warning",
       "similar_power": "warning",
@@ -544,8 +593,8 @@
     "meta": {
       "version": 5
     },
-    "net_colors": null,
-    "netclass_assignments": null,
+    "net_colors": {},
+    "netclass_assignments": {},
     "netclass_patterns": []
   },
   "pcbnew": {
@@ -736,7 +785,7 @@
         "uuid": "dc6b683c-bfa8-4cb5-a3c8-a89070b5c279"
       }
     ],
-    "used_designators": "U8-9,J2,#PWR25-28,#FLG3-4",
+    "used_designators": "#FLG3-4,#PWR13-14,#PWR17-18,#PWR21-28,C10-12,J2,R1-4,U8-9",
     "variants": []
   },
   "sheets": [

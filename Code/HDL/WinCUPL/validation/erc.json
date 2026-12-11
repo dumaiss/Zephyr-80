@@ -1,0 +1,452 @@
+{
+    "$schema": "https://schemas.kicad.org/erc.v1.json",
+    "coordinate_units": "mm",
+    "date": "2026-12-11T15:56:52",
+    "ignored_checks": [
+        {
+            "description": "Global label only appears once in the schematic",
+            "key": "single_global_label"
+        },
+        {
+            "description": "Four connection points are joined together",
+            "key": "four_way_junction"
+        },
+        {
+            "description": "SPICE model issue",
+            "key": "simulation_model_issue"
+        },
+        {
+            "description": "Assigned footprint doesn't match footprint filters",
+            "key": "footprint_filter"
+        }
+    ],
+    "included_severities": [
+        "error",
+        "warning"
+    ],
+    "kicad_version": "10.0.8",
+    "sheets": [
+        {
+            "path": "/",
+            "uuid_path": "/dc6b683c-bfa8-4cb5-a3c8-a89070b5c279",
+            "violations": [
+                {
+                    "description": "Footprint 'AMPHENOL_86093967113T55F1LF' not found in library 'Footprints'",
+                    "items": [
+                        {
+                            "description": "Symbol J2 [pBITzBus_DIN]",
+                            "pos": {
+                                "x": 92.075,
+                                "y": 50.8
+                            },
+                            "uuid": "e33a8d93-63c7-4bc0-959e-cd8a511ba510"
+                        }
+                    ],
+                    "severity": "warning",
+                    "type": "footprint_link_issues"
+                },
+                {
+                    "description": "Footprint 'AMPHENOL_86093967113T55F1LF' not found in library 'Footprints'",
+                    "items": [
+                        {
+                            "description": "Symbol J2 [pBITzBus_DIN]",
+                            "pos": {
+                                "x": 220.345,
+                                "y": 67.31
+                            },
+                            "uuid": "b6a2e4e6-3765-4b3a-b022-24655c3dabfe"
+                        }
+                    ],
+                    "severity": "warning",
+                    "type": "footprint_link_issues"
+                },
+                {
+                    "description": "Footprint 'AMPHENOL_86093967113T55F1LF' not found in library 'Footprints'",
+                    "items": [
+                        {
+                            "description": "Symbol J2 [pBITzBus_DIN]",
+                            "pos": {
+                                "x": 220.345,
+                                "y": 135.89
+                            },
+                            "uuid": "1ad29d1b-9962-4d24-b10b-ebe16165e0e2"
+                        }
+                    ],
+                    "severity": "warning",
+                    "type": "footprint_link_issues"
+                },
+                {
+                    "description": "Footprint 'OSC_ECS-2100AX-147.4' not found in library 'Footprints'",
+                    "items": [
+                        {
+                            "description": "Symbol Y1 [ECS-2100AX-147.4]",
+                            "pos": {
+                                "x": 121.92,
+                                "y": 52.07
+                            },
+                            "uuid": "0ec3ea4f-49c3-44e7-9c78-5d9a7f0c3510"
+                        }
+                    ],
+                    "severity": "warning",
+                    "type": "footprint_link_issues"
+                },
+                {
+                    "description": "Symbol 'PEEL22CV10AP' doesn't match copy in library 'Logic_Programmable'",
+                    "items": [
+                        {
+                            "description": "Symbol U5 [PEEL22CV10AP]",
+                            "pos": {
+                                "x": 166.37,
+                                "y": 198.12
+                            },
+                            "uuid": "9317f0b1-f637-44ab-8605-3422cf6952b5"
+                        }
+                    ],
+                    "severity": "warning",
+                    "type": "lib_symbol_mismatch"
+                },
+                {
+                    "description": "Footprint 'TSOP-44_MIL400_ALL' not found in library 'Footprints'",
+                    "items": [
+                        {
+                            "description": "Symbol U1 [AS7C4096A-12TCN]",
+                            "pos": {
+                                "x": 299.72,
+                                "y": 48.26
+                            },
+                            "uuid": "d535e071-88b2-42fe-9508-ab02a1698b42"
+                        }
+                    ],
+                    "severity": "warning",
+                    "type": "footprint_link_issues"
+                },
+                {
+                    "description": "Footprint 'TSOP-44_MIL400_ALL' not found in library 'Footprints'",
+                    "items": [
+                        {
+                            "description": "Symbol U8 [AS7C4096A-12TCN]",
+                            "pos": {
+                                "x": 300.99,
+                                "y": 157.48
+                            },
+                            "uuid": "e2f34002-b357-42e3-95ae-338adfe53983"
+                        }
+                    ],
+                    "severity": "warning",
+                    "type": "footprint_link_issues"
+                }
+            ]
+        },
+        {
+            "path": "/CPU and Address Decoding/",
+            "uuid_path": "/dc6b683c-bfa8-4cb5-a3c8-a89070b5c279/236fa83f-f78f-4d87-90cb-d181eac13394",
+            "violations": [
+                {
+                    "description": "Pins of type Tri-state and Output are connected",
+                    "items": [
+                        {
+                            "description": "Symbol U3 Pin 21 [~{RD}, Tri-state, Line]",
+                            "pos": {
+                                "x": 44.45,
+                                "y": 67.31
+                            },
+                            "uuid": "705bf4c9-fbed-43c1-b460-c142e0023570"
+                        },
+                        {
+                            "description": "Symbol U4 Pin 24 [*OE, Output, Line]",
+                            "pos": {
+                                "x": 480.06,
+                                "y": 59.69
+                            },
+                            "uuid": "51d30678-9efd-4f93-b298-4d615c5c0ae4"
+                        }
+                    ],
+                    "severity": "warning",
+                    "type": "pin_to_pin"
+                },
+                {
+                    "description": "Both MO3 and A16 are attached to the same items; MO3 will be used in the netlist",
+                    "items": [
+                        {
+                            "description": "Label 'MO3'",
+                            "pos": {
+                                "x": 374.65,
+                                "y": 170.18
+                            },
+                            "uuid": "35403e42-7229-40f2-a6f7-290443d1093b"
+                        },
+                        {
+                            "description": "Hierarchical Label 'A16'",
+                            "pos": {
+                                "x": 124.46,
+                                "y": 162.56
+                            },
+                            "uuid": "b5f20a37-32b0-40b9-8de4-ff0e663f8d7d"
+                        }
+                    ],
+                    "severity": "warning",
+                    "type": "multiple_net_names"
+                },
+                {
+                    "description": "Both MO4 and A17 are attached to the same items; MO4 will be used in the netlist",
+                    "items": [
+                        {
+                            "description": "Label 'MO4'",
+                            "pos": {
+                                "x": 373.38,
+                                "y": 58.42
+                            },
+                            "uuid": "1de0b8f2-5c8b-4c7e-b1db-429a6eb101ca"
+                        },
+                        {
+                            "description": "Hierarchical Label 'A17'",
+                            "pos": {
+                                "x": 124.46,
+                                "y": 165.1
+                            },
+                            "uuid": "3c87a4d7-0a31-47f1-93d2-4579cb065e37"
+                        }
+                    ],
+                    "severity": "warning",
+                    "type": "multiple_net_names"
+                },
+                {
+                    "description": "Both MO5 and A18 are attached to the same items; MO5 will be used in the netlist",
+                    "items": [
+                        {
+                            "description": "Label 'MO5'",
+                            "pos": {
+                                "x": 421.64,
+                                "y": 39.37
+                            },
+                            "uuid": "4e85e82f-ec43-4758-8975-d792ede4724a"
+                        },
+                        {
+                            "description": "Hierarchical Label 'A18'",
+                            "pos": {
+                                "x": 124.46,
+                                "y": 167.64
+                            },
+                            "uuid": "d4b5180f-199d-48b3-b236-8b661c4f174d"
+                        }
+                    ],
+                    "severity": "warning",
+                    "type": "multiple_net_names"
+                },
+                {
+                    "description": "Both MO8 and A13 are attached to the same items; MO8 will be used in the netlist",
+                    "items": [
+                        {
+                            "description": "Label 'MO8'",
+                            "pos": {
+                                "x": 124.46,
+                                "y": 175.26
+                            },
+                            "uuid": "51423c73-e3dd-4b2b-a407-3255970c79ad"
+                        },
+                        {
+                            "description": "Hierarchical Label 'A13'",
+                            "pos": {
+                                "x": 124.46,
+                                "y": 175.26
+                            },
+                            "uuid": "02080fcb-116e-4f3f-a848-e52d9c926787"
+                        }
+                    ],
+                    "severity": "warning",
+                    "type": "multiple_net_names"
+                },
+                {
+                    "description": "Both MO9 and A14 are attached to the same items; MO9 will be used in the netlist",
+                    "items": [
+                        {
+                            "description": "Label 'MO9'",
+                            "pos": {
+                                "x": 374.65,
+                                "y": 193.04
+                            },
+                            "uuid": "192a1804-4535-44ff-9b92-3b7d09596976"
+                        },
+                        {
+                            "description": "Hierarchical Label 'A14'",
+                            "pos": {
+                                "x": 124.46,
+                                "y": 177.8
+                            },
+                            "uuid": "e758ee64-b9ba-4440-a785-8ed2d611296b"
+                        }
+                    ],
+                    "severity": "warning",
+                    "type": "multiple_net_names"
+                },
+                {
+                    "description": "Both MO10 and A15 are attached to the same items; MO10 will be used in the netlist",
+                    "items": [
+                        {
+                            "description": "Label 'MO10'",
+                            "pos": {
+                                "x": 421.64,
+                                "y": 44.45
+                            },
+                            "uuid": "30795f46-c039-41bb-ab75-d7e42f928111"
+                        },
+                        {
+                            "description": "Hierarchical Label 'A15'",
+                            "pos": {
+                                "x": 124.46,
+                                "y": 180.34
+                            },
+                            "uuid": "9dbb068d-df24-41dc-b925-f3af5a182ae9"
+                        }
+                    ],
+                    "severity": "warning",
+                    "type": "multiple_net_names"
+                },
+                {
+                    "description": "Pins of type Unspecified and Bidirectional are connected",
+                    "items": [
+                        {
+                            "description": "Symbol U1 Pin 8 [*CE, Unspecified, Line]",
+                            "pos": {
+                                "x": 299.72,
+                                "y": 66.04
+                            },
+                            "uuid": "65eb5812-9a32-4485-9eb6-3a9f018b5e3d"
+                        },
+                        {
+                            "description": "Symbol U5 Pin 23 [IO23, Bidirectional, Line]",
+                            "pos": {
+                                "x": 181.61,
+                                "y": 185.42
+                            },
+                            "uuid": "05c78bc3-27bc-48ae-bb17-7ae14f2d6cf0"
+                        }
+                    ],
+                    "severity": "warning",
+                    "type": "pin_to_pin"
+                },
+                {
+                    "description": "Pins of type Unspecified and Input are connected",
+                    "items": [
+                        {
+                            "description": "Symbol U1 Pin 15 [*WE, Unspecified, Line]",
+                            "pos": {
+                                "x": 299.72,
+                                "y": 83.82
+                            },
+                            "uuid": "16e41a2e-adc1-4894-a18b-848c44587d1c"
+                        },
+                        {
+                            "description": "Symbol U2 Pin 7 [I7, Input, Line]",
+                            "pos": {
+                                "x": 199.39,
+                                "y": 71.12
+                            },
+                            "uuid": "3a48b0c6-4c5b-44b7-9f77-fa96b764fcfd"
+                        }
+                    ],
+                    "severity": "warning",
+                    "type": "pin_to_pin"
+                },
+                {
+                    "description": "Pins of type Unspecified and Bidirectional are connected",
+                    "items": [
+                        {
+                            "description": "Symbol U8 Pin 8 [*CE, Unspecified, Line]",
+                            "pos": {
+                                "x": 300.99,
+                                "y": 175.26
+                            },
+                            "uuid": "1005aa1e-3693-4a4e-8800-e0db743e29b6"
+                        },
+                        {
+                            "description": "Symbol U5 Pin 22 [IO22, Bidirectional, Line]",
+                            "pos": {
+                                "x": 181.61,
+                                "y": 187.96
+                            },
+                            "uuid": "534cce10-e378-4f8c-8efb-f964cb7b5d50"
+                        }
+                    ],
+                    "severity": "warning",
+                    "type": "pin_to_pin"
+                },
+                {
+                    "description": "Pins of type Unspecified and Input are connected",
+                    "items": [
+                        {
+                            "description": "Symbol U8 Pin 15 [*WE, Unspecified, Line]",
+                            "pos": {
+                                "x": 300.99,
+                                "y": 193.04
+                            },
+                            "uuid": "1bf5ea65-427b-4cb9-8fc0-748ba4cc4d84"
+                        },
+                        {
+                            "description": "Symbol U5 Pin 5 [I5, Input, Line]",
+                            "pos": {
+                                "x": 151.13,
+                                "y": 195.58
+                            },
+                            "uuid": "9e705941-6d16-4c5a-8a7b-cc0d862ab2ce"
+                        }
+                    ],
+                    "severity": "warning",
+                    "type": "pin_to_pin"
+                },
+                {
+                    "description": "Pins of type Unspecified and Unspecified are connected",
+                    "items": [
+                        {
+                            "description": "Symbol U4 Pin 31 [*WE, Unspecified, Line]",
+                            "pos": {
+                                "x": 480.06,
+                                "y": 41.91
+                            },
+                            "uuid": "5ca04026-908c-484a-8a3a-f243fd867b9f"
+                        },
+                        {
+                            "description": "Symbol U8 Pin 15 [*WE, Unspecified, Line]",
+                            "pos": {
+                                "x": 300.99,
+                                "y": 193.04
+                            },
+                            "uuid": "1bf5ea65-427b-4cb9-8fc0-748ba4cc4d84"
+                        }
+                    ],
+                    "severity": "warning",
+                    "type": "pin_to_pin"
+                },
+                {
+                    "description": "Pins of type Unspecified and Bidirectional are connected",
+                    "items": [
+                        {
+                            "description": "Symbol U4 Pin 22 [*CE, Unspecified, Line]",
+                            "pos": {
+                                "x": 480.06,
+                                "y": 64.77
+                            },
+                            "uuid": "10f38b08-db70-431f-9b7a-e5bff225569d"
+                        },
+                        {
+                            "description": "Symbol U5 Pin 21 [IO21, Bidirectional, Line]",
+                            "pos": {
+                                "x": 181.61,
+                                "y": 190.5
+                            },
+                            "uuid": "5edadeab-7d10-4b42-8b1b-26287b6b7a0a"
+                        }
+                    ],
+                    "severity": "warning",
+                    "type": "pin_to_pin"
+                }
+            ]
+        },
+        {
+            "path": "/pBITz Bus Interface/",
+            "uuid_path": "/dc6b683c-bfa8-4cb5-a3c8-a89070b5c279/553dce18-8150-45db-866d-0d2ac8670577",
+            "violations": []
+        }
+    ],
+    "source": "Zephyr-80-CPU.kicad_sch"
+}

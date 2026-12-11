@@ -1,37 +1,21 @@
-SRC_DIR := src
-BUILD_DIR := build
-SCRIPT := scripts/build_wincupl.sh
-
-# WinCUPL under Wine, at its default install location in the Wine prefix.
-# Override CUPL (and CUPLFLAGS) for a native cupl or another install.  -u names
-# the device library by its Windows path, as CUPL.EXE sees it.
-WINCUPL_EXE ?= $(HOME)/.wine/drive_c/WinCUPL/Shared/cupl.exe
-ifneq ($(wildcard $(WINCUPL_EXE)),)
-CUPL      ?= $(WINCUPL_EXE)
-CUPLFLAGS ?= -jaxf -u C:\WinCUPL\Shared\cupl.dl
-endif
-export CUPL CUPLFLAGS
-
-PLD_FILES := $(wildcard $(SRC_DIR)/*.pld)
-DESIGNS := $(patsubst $(SRC_DIR)/%.pld,%,$(PLD_FILES))
-
+PYTHON ?= python3
+export CUPL_SHARED CUPL_LIB CUPL
+DESIGNS := IO_DECODER MEM_DECODER
 .PHONY: all clean list $(DESIGNS)
 
-ifneq ($(strip $(DESIGN)),)
-all: design
+ifeq ($(strip $(DESIGN)),)
+all:
+	$(PYTHON) validation/build.py
 else
-all: $(DESIGNS)
+all: $(DESIGN)
 endif
 
 list:
 	@printf '%s\n' $(DESIGNS)
 
 $(DESIGNS):
-	$(SCRIPT) "$(SRC_DIR)/$@.pld" "$(BUILD_DIR)/$@"
+	$(PYTHON) validation/build.py --source "src/$@.pld"
 
 clean:
-	rm -rf "$(BUILD_DIR)"/*
-
-.PHONY: design
-design:
-	$(SCRIPT) "$(SRC_DIR)/$(DESIGN).pld" "$(BUILD_DIR)/$(DESIGN)"
+	rm -rf build/IO_DECODER build/MEM_DECODER
+	rm -f programming/Z80_IO_DECODE.jed programming/Z80_MEM_DECODE.jed validation/build_results.json

@@ -1,42 +1,17 @@
-# WinCUPL Toolchain Notes
+# WinCUPL toolchain
 
-The build wrapper expects the WinCUPL command-line compiler.
+The supported build entry points and configuration are documented in the
+[project README](../README.md). All entry points use
+`validation/build.py` to compile, simulate and verify outputs before
+publishing JEDEC files.
 
-## Linux With Wine
+The installed compiler identifies itself as CUPL(WM) 5.0a with device library
+DLIB-h-40-1. Compilation targets `g22v10` and generates 5,892-fuse JEDEC maps.
+The integrated `-s` simulator is used. Source headers must include the full
+metadata fields: this installed compiler fails internally with the shortened
+headers. Keep Name, PartNo, Location, Device, Date, Revision, Designer, Company
+and Assembly declarations when editing a source.
 
-Install WinCUPL somewhere accessible and run:
-
-```sh
-make CUPL="/path/to/WINCUPL/BIN/CUPL.EXE"
-```
-
-If your installation path has spaces, keep the quotes.
-
-Extra WinCUPL compiler switches can be passed through `CUPLFLAGS`.
-
-## Windows
-
-Run from a shell where WinCUPL's `BIN` directory is on `PATH`, or pass the path
-explicitly:
-
-```bat
-make CUPL="C:\Wincupl\Shared\cupl.exe"
-```
-
-Without Make, run:
-
-```bat
-scripts\build_wincupl.bat src\template_atf22v10.pld build\template_atf22v10
-```
-
-## Output
-
-WinCUPL writes generated files next to the source file it compiles. The wrapper
-copies those files into:
-
-```text
-build/<design>/
-```
-
-Common generated files include JEDEC (`.jed`), listing (`.lst`), and compiler
-documentation files, depending on the WinCUPL installation and device target.
+Source filenames and their Name declarations differ. The build stages each
+source under its declared design name so the compiler, simulation vectors
+and generated artifacts use consistent basenames.
