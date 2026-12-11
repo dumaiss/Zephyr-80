@@ -13258,6 +13258,17 @@
 				)
 			)
 		)
+		(property "MANUFACTURER_PART_NUMBER2" "54020-32030LF"
+			(at 439.42 39.37 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
 		(pin "5"
 			(uuid "261ca88b-1b0c-4968-aa31-0e527ed8fd85")
 		)
