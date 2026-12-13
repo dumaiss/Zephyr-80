@@ -167,3 +167,5 @@ bypass), the diagnostic profile, the PROFILE timers, the boot guard (never
 degraded, no resets counted), the power handshake beyond PING's idle byte, USB
 below the HID usages ([the USB keyboard](zephyr80-keyboard.md#not-modelled),
 [the mouse and controllers](zephyr80-input.md#not-modelled)).
+
+FS2 CAPS reports four FILE slots and one directory slot. Four independent slot/cookie tokens are admitted; a fifth open is refused until a slot closes. Reset, media invalidation and namespace close-all traverse all four slots.

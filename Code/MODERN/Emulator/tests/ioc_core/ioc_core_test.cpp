@@ -133,8 +133,8 @@ void empty_socket()
 
 	r = t.cmd(0x30);
 	check(r.cls == 0xb0 && r.status == 0 && r.data.size() == 14 && r.data[0] == 1 && r.data[1] == 1 && r.u16_at(2) == 0x1ffe &&
-			r.u32_at(4) == 1 && r.u16_at(8) == 512 && r.data[10] == 2 && r.data[11] == 1 && r.data[12] == 16 && r.data[13] == 2,
-			"FS2_CAPS: version 1, flags 1FFEh, generation 1, chunk 512, 2 files, 1 dir, 16 components, 2-byte tokens");
+			r.u32_at(4) == 1 && r.u16_at(8) == 512 && r.data[10] == 4 && r.data[11] == 1 && r.data[12] == 16 && r.data[13] == 2,
+			"FS2_CAPS: version 1, flags 1FFEh, generation 1, chunk 512, 4 files, 1 dir, 16 components, 2-byte tokens");
 	r = t.cmd(0x31);
 	check(r.cls == 0xb1 && r.u32_at(0) == 1, "FS2_GENERATION 1");
 	r = t.cmd(0x32);
@@ -193,6 +193,61 @@ void empty_socket()
 //  FS2
 //**************************************************************************
 
+void fs2_capacity()
+{
+	rig t;
+	bytes const data = pattern(2048, 17);
+	t.media.add_file("/FOUR.BIN", data);
+	auto open = [&]() { return t.cmd(0x35, name11("FOUR", "BIN")); };
+	auto read = [&](u16 token, unsigned offset)
+	{
+		auto r = t.cmd(0x36, cat({ le16(token), le32(offset), le16(64) }));
+		check(r.status == 0, "capacity survivor READ status");
+		if (r.status == 0)
+			check(t.take_all(0xb6, t.seq) == bytes(data.begin() + offset, data.begin() + offset + 64),
+					"capacity survivor bytes");
+	};
+	for (unsigned round = 0; round < 3; ++round)
+	{
+		std::array<u16, 4> tokens;
+		for (unsigned i = 0; i < 4; ++i)
+		{
+			auto r = open();
+			check(r.status == 0, "four OPEN_RO accepted");
+			tokens[i] = r.u16_at(0);
+			check((tokens[i] & 255) == i + 1, "each of four token slots used");
+		}
+		check(open().status == 0x48, "fifth OPEN_RO refused");
+		for (unsigned i = 0; i < 4; ++i)
+			read(tokens[i], i * 256);
+		for (unsigned i = 0; i < 4; ++i)
+		{
+			check(t.cmd(0x37, le16(tokens[i])).status == 0, "CLOSE each slot");
+			auto r = open();
+			check(r.status == 0 && r.u16_at(0) != tokens[i], "closed slot reused with fresh cookie");
+			check(t.cmd(0x36, cat({ le16(tokens[i]), le32(0), le16(64) })).status == 0x48,
+					"old cookie refused after reuse");
+			tokens[i] = r.u16_at(0);
+		}
+		if (round == 0)
+			t.cmd(0x32);
+		else if (round == 1)
+		{
+			t.media.present = false;
+			t.cmd(0x36, cat({ le16(tokens[0]), le32(0), le16(64) }));
+			t.media.present = true;
+		}
+		else
+			check(t.cmd(0x41, name11("FOUR", "BIN")).status == 0, "UNLINK closes all slots");
+		check(t.media.open_objects() == 0, "all-slot turnover closes backend contexts");
+		for (auto token : tokens)
+		{
+			auto r = t.cmd(0x36, cat({ le16(token), le32(0), le16(64) }));
+			check(r.status == 0x49 || r.status == 0x48, "turnover invalidates old token");
+		}
+	}
+}
+
 void fs2_read()
 {
 	rig t;
@@ -250,8 +305,8 @@ void fs2_read()
 	// Tokens: a wrong cookie, a closed slot, a stale generation.
 	r = t.cmd(0x36, cat({ le16(token + 0x100), le32(0), le16(16) }));
 	check(r.status == 0x48, "wrong cookie: NO_HANDLE");
-	r = t.cmd(0x36, cat({ le16(0x0003), le32(0), le16(16) }));
-	check(r.status == 0x48, "slot 3: NO_HANDLE");
+	r = t.cmd(0x36, cat({ le16(0x0005), le32(0), le16(16) }));
+	check(r.status == 0x48, "slot 5 outside capacity: NO_HANDLE");
 	r = t.cmd(0x31);
 	u32 const before = r.u32_at(0);
 	r = t.cmd(0x32);
@@ -735,6 +790,7 @@ int main()
 		{ "classes", classes },
 		{ "rt-clock", rt_clock },
 		{ "empty-socket", empty_socket },
+		{ "fs2-capacity", fs2_capacity },
 		{ "fs2-read", fs2_read },
 		{ "fs2-directories", fs2_directories },
 		{ "fs2-negative", fs2_names_and_negatives },

@@ -32,7 +32,7 @@ assert "reply->bytes[IOC_OFF_FS2_STAT_ATTR] = info.fattrib & AM_DIR;" in fs2
 assert "uint8_t fs_bulk_chunk[IOC_FS2_RUN_MAX]" in share
 assert "IOC_FS2_CAP_READ_RUN" in fs2
 assert "f_read(&file->fil, chunk, (UINT)length, &got);" in fs2
-assert "IOC_FS2_FILE_SLOTS               2u" in header
+assert "IOC_FS2_FILE_SLOTS               4u" in header
 assert "IOC_FS2_DIR_SLOTS                1u" in header
 assert "IOC_OFF_FS2_SPACE_FREE_KIB" in header
 assert "IOC_OFF_FS2_SPACE_TOTAL_KIB" in header
@@ -44,5 +44,5 @@ assert "IOC_STATUS_FS2_STALE" in header
 # volume, because FF_FS_LOCK is 0 and FatFs does not police it.
 assert "close_all_files();" in fs2
 assert fs2.count("close_all_files();") >= 2, "unlink and rename must both close handles"
-print("PASS: FS2 v1 commands (and READ_RUN) admitted/dispatched, 2 FIL + 1 DIR, "
+print("PASS: FS2 v1 commands (and READ_RUN) admitted/dispatched, 4 FIL + 1 DIR, "
       "shared bulk staging, namespace ops close open handles")

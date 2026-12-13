@@ -487,8 +487,9 @@ int main(void)
          *
          * Same placement rule as the cache flush and hid_host_task() above:
          * idle branch only, after any command in flight has fully completed.
-         * FatFs is not reachable from a command handler, so its call depth is
-         * never spent on top of the dispatch chain -- which matters because
+         * This background auto-mount does not add depth to a command dispatch.
+         * FS2 command handlers also reach FatFs through dispatch; their
+         * reachable call chains need independent stack analysis because
          * STVREN turns a hardware stack overflow into a device reset, and the
          * controller drives the host reset pair.
          *

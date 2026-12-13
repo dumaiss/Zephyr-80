@@ -207,3 +207,5 @@ SPI1 settings.
 
 See [docs/external_sync_protocol.md](docs/external_sync_protocol.md) for the
 wire-level walkthrough, timing notes, and Z80 SIO references.
+
+FS2 exposes four FILE slots and one directory slot through CAPS. Tokens retain their two-byte slot/cookie encoding; reset and media invalidation close all four contexts. The slot pool is static storage and does not create nested operations.

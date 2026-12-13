@@ -281,7 +281,7 @@
 /* CMD_FS2_READ_RUN: the longest run, read whole into the shared bulk buffer
  * before READY and sent as IOC_FS2_CHUNK_MAX packets. */
 #define IOC_FS2_RUN_MAX                  2048u
-#define IOC_FS2_FILE_SLOTS               2u
+#define IOC_FS2_FILE_SLOTS               4u
 #define IOC_FS2_DIR_SLOTS                1u
 #define IOC_FS2_RESOLVER_COMPONENTS      16u
 
