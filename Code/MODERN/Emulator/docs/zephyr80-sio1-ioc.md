@@ -63,7 +63,7 @@ other end, and what the model does.
 | WR5 (A) E0h, E9h, EBh | idle; TX with Tx CRC, RTS off/on | RTS is the host's "in the read loop" / "go" | as B; Tx CRC (CCITT, wire order) accumulates the bytes sent |
 | RR0 D0 | receive available | — | FIFO non-empty |
 | RR0 D2 | before every data write | — | buffer empty and no CRC byte pending |
-| RR0 D3, `/DCDB` | COMMAND_READY, waited 8 × 65535 polls | asserted while idle; dropped from accepting a request to the end of its service | the IOC drives it |
+| RR0 D3, `/DCDB` | COMMAND_READY, waited 8 × 65535 polls | asserted while idle and during a flagged reply offer | the IOC drives it |
 | RR0 D5, `/CTSB` | the HID doorbell (`ioc_status`) | asserted while the HID queue holds bytes | the IOC drives it from the HID module's input queue ([the USB keyboard](zephyr80-keyboard.md)) |
 | RR0 D3, `/DCDA` | read admission | asserted before the clock gate opens | the IOC drives it: asserted from admission to the end of a transfer to the Z80 |
 | RR0 D5, `/CTSA` | write admission and phase active | held for the transfer | the IOC drives it: asserted from admission until the bytes are clocked |
@@ -80,8 +80,14 @@ idle: READY drops and the controller clocks the 36-byte request window
 (`EXTSYNC_RX_WINDOW_BYTES`): FFh towards the Z80, the SIO's transmitter
 captured. It then requires `/RTSB` released, finds the request
 (`zephyr80_ioc_core::decode`: the first position holding a whole packet with
-an admitted class, a zero STATUS and a valid CRC, as `external_sync.c`
-`packet_at` checks) and dispatches it. After the reply guard it clocks the
+an admitted class, STATUS 00h or 80h and a valid CRC, as `external_sync.c`
+`packet_at` checks) and dispatches it. STATUS 00h retains automatic replies.
+For 80h the controller strips the flag before dispatch, then asserts
+`/DCDB` without reply clocks. The host asserts `/RTSB` again with TX
+disabled after masking IRQs. The controller drops `/DCDB` to acknowledge
+and starts its guard only after RTS release. A missing grant (500 ms) or
+release (1 ms) cancels the reply and any staged bulk or read run.
+After the reply guard it clocks the
 reply: while the lane is not yet synchronised, first the disposable
 establishing byte and the falling `/SYNCB` edge, then `A5 5A … CRC`, then one
 trailing FFh that moves the CRC's low byte into the FIFO. READY returns when
@@ -148,7 +154,7 @@ A request window keeps its 36 slots: a slot with no byte loaded waits its
 deadline, so the reply starts as late as it does paced. A guest arms its
 receiver after it releases the request (WR3, the error reset, the stale-byte
 drain), and that takes longer than the reply guard alone when a timer interrupt
-lands in it; the window's unused slots are the margin.
+lands in it; the window's unused slots are the margin for legacy guests. Flagged requests also wait for explicit admission in both speed modes.
 
 A slot whose counterpart is not ready is clocked at a deadline: one period
 after the last byte for a character from the Z80, five periods for a character

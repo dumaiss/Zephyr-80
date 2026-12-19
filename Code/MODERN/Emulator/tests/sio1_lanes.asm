@@ -1,9 +1,8 @@
 ; license:BSD-3-Clause
 ; SIO1 lane probe program for the zephyr80 MAME machine.
 ;
-; Runs from flash page 0: copies itself into SRAM bank 0, selects flat mode
-; (latch 08h), installs an IM2 table at 8000h whose every entry counts an
-; unexpected acknowledge, and serves operations the Lua probe
+; Runs from ROM page 0, maps SRAM through the Mk2 DAT, installs an IM2 table
+; at 8000h whose every entry counts an unexpected acknowledge, and serves operations the Lua probe
 ; (sio1_lanes.lua) posts in a mailbox.  The command-lane sequences are the
 ; KonaOS driver's (drivers/ioc/ioc_boot.c ioc_hw_init, ioc_io.asm
 ; ioc_io_wait_ready, ioc_io_tx and the receive arm); the receive side is a
@@ -18,6 +17,7 @@ STALL_N  = 0x7f04          ; tx: stall length, 26 T-states a count (16-bit)
 EVENT_AT = 0x7f06          ; rx: after this many captured bytes other than FFh (0 = none) ...
 EVENT_N  = 0x7f07          ; ... pause this many counts of 26 T-states (16-bit) ...
 EVENT    = 0x7f09          ; ... (EVENT 1), or channel-reset SIO1/B (EVENT 2)
+                           ; 3 = delayed reply grant, 4 = late release
 PKT2LEN  = 0x7f0a          ; op 5: second packet length (PKT2)
 WR1VAL   = 0x7f0b          ; op 1: WR1 value written to both channels
 RESULT   = 0x7f10          ; 0 ok; 1 READY timeout; 2 send timeout; 3 no reply byte
@@ -56,7 +56,7 @@ PKT2     = 0x7e40
 RAW      = 0x7d00          ; up to 64 captured bytes, each with its empty polls
 TABLE    = 0x8000
 
-LATCH    = 0x00
+DAT_CONTROL = 0x800f
 SIO1AD   = 0x30
 SIO1AC   = 0x31
 SIO1BD   = 0x32
@@ -69,12 +69,19 @@ SIO1BC   = 0x33
 	.org	0x0100
 start:
 	di
-	ld	hl,#0
-	ld	de,#0
-	ld	bc,#code_end
-	ldir				; mode 00: flash page 0 -> SRAM bank 0
-	ld	a,#0x08
-	out	(LATCH),a		; flat mode, bank 0
+	ld	bc,#0
+	xor	a
+	out	(c),a			; keep ROM page 0 for instruction fetch
+	ld	a,#0x81
+map_ram:
+	inc	c
+	out	(c),a			; SRAM for bulk, mailbox, stack and IM2
+	inc	a
+	cp	#0x88
+	jr	nz,map_ram
+	ld	bc,#DAT_CONTROL
+	ld	a,#2
+	out	(c),a
 	ld	sp,#0x7c00
 	ld	hl,#TABLE
 	ld	b,#0x81
@@ -449,6 +456,9 @@ capture:
 	djnz	1$
 2$:	ld	a,#0x30
 	out	(SIO1BC),a
+	ld	a,(EVENT)
+	cp	#3
+	call	nc,grant_reply
 	ld	hl,#RAW
 	ld	a,(EVENT_AT)
 	or	a
@@ -1084,4 +1094,36 @@ zrg_ready:
 	or	a
 	ret
 
-code_end:
+
+
+; EVENT 3 delays the grant, 4 also holds it past the release timeout.
+grant_reply:
+	call	wait_ready
+	ret	nz
+	call	grant_delay
+	ld	a,#5
+	out	(SIO1BC),a
+	ld	a,#2
+	out	(SIO1BC),a
+	ld	b,#160
+1$:	ld	a,#0x10
+	out	(SIO1BC),a
+	in	a,(SIO1BC)
+	and	#8
+	jr	z,2$
+	djnz	1$
+2$:	ld	a,(EVENT)
+	cp	#4
+	call	z,grant_delay
+	ld	a,#5
+	out	(SIO1BC),a
+	xor	a
+	out	(SIO1BC),a
+	ret
+grant_delay:
+	ld	de,#1000
+1$:	dec	de
+	ld	a,d
+	or	e
+	jr	nz,1$
+	ret

@@ -233,10 +233,10 @@ static void boot_reset_pulse(void)
  * /DCDB is a PIC output into the host's SIO1/B, readable by the host as RR0
  * bit 3.  It carries a persistent level, not a pulse:
  *
- *     asserted     the PIC is in command-idle and will accept a request
+ *     asserted     command-idle accepts a request, or a reply awaits a grant
  *     deasserted   the PIC will not accept a new command
  *
- * The contract is "READY means the host may make exactly one request", which is
+ * Between transactions READY admits exactly one request, which is
  * what the architecture actually supports: one SPI engine, no concurrent lanes,
  * one transaction in flight.  The host must not assert RTS unless READY.
  *
@@ -246,8 +246,9 @@ static void boot_reset_pulse(void)
  * than discovering it after an 11 s timeout, and a host talking to a DEAD
  * controller finds out immediately instead of looking identical to a busy one.
  *
- * READY is asserted only after the request has been acknowledged AND all work
- * it triggered has finished -- including the bulk phase and any card write.
+ * During a granted transaction /DCDB also offers the prepared reply.
+ * Idle READY returns only after all work triggered by the request has
+ * finished, including the bulk phase and any card write.
  * Asserting earlier would invite a request the PIC cannot yet service.
  *
  * DO NOT ENABLE AUTO ENABLES ON CHANNEL B.  With WR3 bit 5 clear, as it is
@@ -257,9 +258,13 @@ static void boot_reset_pulse(void)
  * purpose -- the asymmetry between the two channels is deliberate and is a trap
  * for anyone who assumes they are configured alike.
  */
+/* A late grant release must never be sampled as another command.
+ * Keep servicing background work while the line remains asserted. */
+static bool held_grant;
+
 static void command_ready_set(bool ready)
 {
-    DCDB_LAT = ready ? DCDB_ASSERTED : DCDB_IDLE;
+    DCDB_LAT = (ready && !held_grant) ? DCDB_ASSERTED : DCDB_IDLE;
 }
 
 static bool command_request_started(void)
@@ -288,14 +293,14 @@ static bool wait_request_release(void)
  *   assert /SIO1B_INT low  -----------> edge detected
  *                                       select SIO1/B on the shared bus
  *                                       clock request from SIO TXDB
- *                                       dispatch command frame
- *                                       clock reply to SIO RXDB
- *   deassert /SIO1B_INT after reply
+ *   release /SIO1B_INT                  dispatch command frame
+ *   if STATUS=80h, grant via RTS <----- offer on /DCDB, drop to acknowledge
+ *   release grant                       guard, then clock reply to SIO RXDB
  *
  * CMD_RESET is terminal: its handler asserts the reset pair and resets the PIC.
  */
 /* How often the service path runs, and how often it gives up before
- * dispatching.  Entry is on a LEVEL, so the PIC can be woken by a line that is
+ * sending a reply.  Entry is on a LEVEL, so the PIC can be woken by a line that is
  * asserted but not yet carrying a frame; the gap between these two numbers is
  * exactly that waste, and it was invisible until the phase timer showed rx and
  * decode accumulating outside the transaction total. */
@@ -308,6 +313,7 @@ static void service_command_request(void)
     IocFrame reply;
     bool     have_request;
     bool     dispatched;
+    bool     grant;
     uint16_t t;
     uint16_t t_total = timebase_us_now();
 
@@ -333,12 +339,22 @@ static void service_command_request(void)
     }
 
     t = timebase_us_now();
+    grant = request.bytes[IOC_OFF_STATUS] == EXTSYNC_REPLY_GRANT;
+    request.bytes[IOC_OFF_STATUS] = IOC_STATUS_OK;
     dispatched = dispatch_command(&request, &reply);
     uprof_add(UPROF_DISPATCH, t);
 
     if (dispatched) {
         t = timebase_us_now();
-        external_sync_send(&reply);
+        if (!external_sync_send(&reply, grant)) {
+            held_grant = command_request_started();
+            bulk_channel_cancel();
+#if IOC_FS_COMMANDS
+            fs2_run_end();
+#endif
+            svc_aborts++;
+            return;
+        }
         uprof_add(UPROF_SEND, t);
 
         /* READY -> BULK.  A handler may have staged a bulk transfer; it runs
@@ -389,7 +405,12 @@ int main(void)
     command_ready_set(true);
 
     for (;;) {
-        if (command_request_started()) {
+        if (held_grant) {
+            if (!command_request_started()) {
+                held_grant = false;
+                command_ready_set(true);
+            }
+        } else if (command_request_started()) {
             command_ready_set(false);   /* accepting: no further requests */
             service_command_request();
             command_ready_set(true);    /* all work done, including bulk/SD */

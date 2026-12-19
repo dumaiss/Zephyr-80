@@ -900,6 +900,17 @@ static bool bulk_run_receive(void)
     return (last_status == IOC_STATUS_OK);
 }
 
+/* No host grant for the command reply or its subsequent bulk phase.
+ * Never clock or commit a staged transfer after either timeout. */
+void bulk_channel_cancel(void)
+{
+    if (armed_length != 0u) {
+        armed_length = 0u;
+        last_xfer_id = armed_xfer_id;
+        last_status  = IOC_STATUS_BULK_NO_HOST;
+    }
+}
+
 bool bulk_channel_run_if_armed(void)
 {
     uint16_t t;
@@ -912,9 +923,7 @@ bool bulk_channel_run_if_armed(void)
     t = timebase_us_now();
     if (!wait_for_host_ready()) {
         uprof_add(UPROF_BULK_WAIT, t);
-        armed_length = 0u;
-        last_xfer_id = armed_xfer_id;
-        last_status  = IOC_STATUS_BULK_NO_HOST;
+        bulk_channel_cancel();
         return false;
     }
     uprof_add(UPROF_BULK_WAIT, t);

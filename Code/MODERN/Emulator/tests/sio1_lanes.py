@@ -13,7 +13,7 @@ import time
 import mame_args
 
 HERE = Path(__file__).resolve().parent
-CASES = ("exchange", "hunt", "underrun", "early", "overrun", "reset", "irq", "state")
+CASES = ("exchange", "grant", "hunt", "underrun", "early", "overrun", "reset", "irq", "state")
 DEADLINE = 3   # emulated seconds per probe; MAME's own bound is two seconds later
 WALL = 60
 

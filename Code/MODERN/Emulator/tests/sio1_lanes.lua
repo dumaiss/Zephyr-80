@@ -23,8 +23,8 @@ local function crc16(bytes, first, last)
     return crc
 end
 
-local function packet(class, seq, data)
-    local p = { 0xa5, 0x5a, 3 + #data, 0, class, seq, 0 }
+local function packet(class, seq, data, status)
+    local p = { 0xa5, 0x5a, 3 + #data, 0, class, seq, status or 0 }
     for _, v in ipairs(data) do p[#p + 1] = v end
     local crc = crc16(p, 3, #p)
     p[#p + 1] = crc >> 8
@@ -79,7 +79,7 @@ local function post(op, opts)
     mem:write_u16(MB.STALL_N, opts.stall_n or 1)
     mem:write_u8(MB.EVENT_AT, opts.rxslow_at or opts.reset_at or 0)
     mem:write_u16(MB.EVENT_N, opts.rxslow_n or 1)
-    mem:write_u8(MB.EVENT, opts.reset_at and 2 or 1)
+    mem:write_u8(MB.EVENT, opts.grant or (opts.reset_at and 2 or 1))
     mem:write_u8(MB.WR1VAL, opts.wr1 or 0)
     mem:write_u8(MB.CMD, op)
     H.wait(function() return mem:read_u8(MB.CMD) == 0 end, 2, string.format("probe operation %d", op))
@@ -113,7 +113,7 @@ end
 
 -- One exchange; returns the record and the parsed reply (or nil).
 local function exchange(class, seq, data, opts)
-    local p = packet(class, seq, data or {})
+    local p = packet(class, seq, data or {}, opts and opts.status)
     poke(MB.PKT, p)
     mem:write_u8(MB.PKTLEN, #p)
     local r = post(4, opts)
@@ -174,6 +174,31 @@ H.case_body("exchange", function()
         "service counters %d %d %d, aborts %d", calls[1], calls[2], calls[3], aborts)
     return string.format("LINK_SYNC with Hunt, then 3 PINGs: echo, level 76, power %02X, calls %d/%d/%d, aborts 0; READY low during service; reply bytes found after an empty RR0 poll %s",
         POWER_SYNCED, calls[1], calls[2], calls[3], table.concat(paced, " "))
+end)
+
+H.case_body("grant", function()
+    start_probe()
+    init(0)
+    link_sync(1)
+    -- The probe deliberately waits longer than a whole PING response
+    -- before granting. A free-running reply would overflow the FIFO.
+    local r = exchange(PING, 2, PATTERN, {status = 0x80, grant = 3})
+    expect_reply(r, RSP_PING, 2, "delayed grant")
+    for _, mode in ipairs({1, 4}) do
+        local lost = exchange(PING, 3, {}, {status = 0x80, grant = mode})
+        -- Request clocks can still deliver idle FF after the drain.
+        H.check(not lost.reply, "reply without a complete grant")
+        for _, byte in ipairs(lost.raw) do
+            H.check(byte == 0xff, "unexpected %02X without a complete grant", byte)
+        end
+        local deadline = H.now() + 0.52
+        H.wait(function() return H.now() >= deadline end, 1, "grant timeout")
+        local calls, aborts = ping(4, nil, "legacy PING after lost grant")
+        local losses = mode == 1 and 1 or 2
+        H.check(calls == 2 + 2 * losses and aborts == losses,
+            "lost grant counted as fresh command: calls %d aborts %d", calls, aborts)
+    end
+    return "delayed grant, absent grant and late release, then legacy recovery"
 end)
 
 H.case_body("hunt", function()

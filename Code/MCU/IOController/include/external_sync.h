@@ -112,6 +112,7 @@
  * In microseconds so it can be tuned below a millisecond without changing units.
  * If replies start failing, this is the first constant to raise.
  * --------------------------------------------------------------------------- */
+#define EXTSYNC_REPLY_GRANT      0x80u /* CRC-covered request STATUS */
 #define EXTSYNC_REPLY_GUARD_US   200u
 
 /* ---------------------------------------------------------------------------
@@ -276,6 +277,6 @@ uint16_t external_sync_last_tx_edges(void);
 #endif
 bool external_sync_is_established(void);
 /* Transmit one common packet mapped from the compatibility mailbox. */
-void external_sync_send(const IocFrame *frame);
+bool external_sync_send(const IocFrame *frame, bool grant);
 
 #endif /* EXTERNAL_SYNC_H */

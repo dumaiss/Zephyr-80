@@ -85,6 +85,7 @@ void bulk_channel_request_resync(void);
 
 /* Run a staged transfer, if any.  Returns false if the SPI module stalled.
  * Safe and cheap to call unconditionally. */
+void bulk_channel_cancel(void);
 bool bulk_channel_run_if_armed(void);
 
 /* Next transfer id.  Wraps at 255; zero is never issued so that a reply

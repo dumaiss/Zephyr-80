@@ -537,7 +537,7 @@ static bool packet_at(uint16_t start_bit, IocFrame *frame)
 
     cursor = (uint16_t)(cursor + 8u);
     status = read_wire_byte(cursor);
-    if (status != IOC_STATUS_OK)
+    if (status != IOC_STATUS_OK && status != EXTSYNC_REPLY_GRANT)
         return false;
     crc = sio_link_crc16_update(crc, status);
 
@@ -685,7 +685,30 @@ bool external_sync_receive(IocFrame *frame)
 }
 
 /* Send one common packet mapped from a BIOS-facing mailbox. */
-void external_sync_send(const IocFrame *frame)
+/* Timer3 runs at about 31 ticks/ms. Both waits fit within one wrap.
+ * The host may be servicing an interrupt when dispatch finishes. Hold
+ * the offer without clocks until it masks IRQs and asserts /RTSB again. */
+static bool reply_granted(void)
+{
+    uint16_t start = timebase_us_now();
+
+    DCDB_LAT = DCDB_ASSERTED;
+    while (SIO1B_INT_PORT != SIO1B_INT_ACTIVE) {
+        if ((uint16_t)(timebase_us_now() - start) >= 500u * 31u) {
+            DCDB_LAT = DCDB_IDLE;
+            return false;
+        }
+    }
+    DCDB_LAT = DCDB_IDLE;
+    start = timebase_us_now();
+    while (SIO1B_INT_PORT == SIO1B_INT_ACTIVE) {
+        if ((uint16_t)(timebase_us_now() - start) >= 31u)
+            return false;
+    }
+    return true;
+}
+
+bool external_sync_send(const IocFrame *frame, bool grant)
 {
     uint8_t i;
     uint8_t discard;
@@ -707,6 +730,8 @@ void external_sync_send(const IocFrame *frame)
         crc = sio_link_crc16_update(crc,
                                     frame->bytes[IOC_OFF_PAYLOAD + i]);
 
+    if (grant && !reply_granted())
+        return false;
     __delay_us(EXTSYNC_REPLY_GUARD_US);
     /* Match the gated clock's pulled-up level before enabling its buffer. */
     LINK_CLK_LAT  = 1;
@@ -794,4 +819,5 @@ void external_sync_send(const IocFrame *frame)
      * It is dropped once, by the hand-clocked byte above, and held. */
     LINK_DOUT_LAT = 1;
     bus_release_siob();
+    return true;
 }

@@ -79,6 +79,31 @@ CRC all validate.
 The capture length is a clock window, not a fixed packet size. The longest
 Command packet is 35 bytes, leaving one byte of start margin.
 
+## Command reply admission
+
+Command request STATUS is CRC-covered. Zero selects the legacy automatic
+reply. KonaOS uses `80h` for a host-granted reply. Other values are invalid.
+The PIC clears this transport flag before dispatch. Reply STATUS and bulk
+headers are unchanged. Update the PIC or emulator before using this ROM.
+Older controllers reject the flagged frame. Never retry an unconfirmed
+command in legacy mode because dispatch may already have changed state.
+
+1. The host releases request RTS and arms RX. While the PIC prepares the
+   reply, the host may service maskable interrupts.
+2. The PIC asserts `/DCDB` as a reply offer and holds the clock stopped.
+   During this phase the line does not admit a new command.
+3. The host masks IRQs and asserts `/RTSB` with TX disabled (WR5=02h).
+   The PIC drops `/DCDB` to acknowledge. The host polls RR0 D3 after
+   Reset External/Status and releases RTS (WR5=00h) even on timeout.
+4. Only after release does the 200 µs guard begin. The normal sync, packet,
+   trailer and any bulk phase follow. Channel B Auto Enables stays off.
+   NMI and the HID doorbell are unchanged.
+
+The PIC allows about 500 ms for the grant and 1 ms for its release.
+Either timeout abandons the reply and cancels any staged bulk transfer
+without committing it. A read run ends. The host bounds the ACK wait to
+160 polls. A terminal reset has no reply handshake.
+
 ## MCU to Z80 receive pipeline
 
 After every MCU-to-Z80 packet, the MCU clocks one trailing `FFh`. The SIO needs
