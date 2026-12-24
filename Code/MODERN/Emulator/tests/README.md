@@ -327,7 +327,7 @@ checks the card bytes remain unchanged. For example:
 
 ```sh
 python3 tests/ioc_core/capacity.py --mame mame/mamepbitzd \
-  --sdk /path/to/KonaOS/build/sys/kos-sdk-0.2.0 \
+  --sdk /path/to/KonaOS/build/sys/kos-sdk-0.3.0 \
   --image /path/to/KonaOS/build-console-serial-selftest/konaos-console-serial-selftest.bin \
   --output tests/output/capacity
 ```

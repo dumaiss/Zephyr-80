@@ -11,6 +11,7 @@ zephyr80-mame/start.sh
 ```
 
 `start.sh` boots KonaOS on the card in `card/` and stops at the `/> ` prompt.
+`start-desktop.sh` boots the production image, which opens the KView desktop.
 The folder can be moved anywhere, including a path with spaces.
 
 ## What is in it
@@ -19,7 +20,9 @@ The folder can be moved anywhere, including a path with spaces.
 |---|---|
 | `start.sh` | `mamepbitz zephyr80 -flash konaos.bin -carddir card`; extra arguments are MAME options |
 | `mamepbitz` | MAME for this machine: a script that runs `libexec/mamepbitz` on the libraries in `lib/` |
-| `konaos.bin`, `konaos.map` | the KonaOS flash image and its symbol map |
+| `konaos.bin`, `konaos.map` | the shell-first KonaOS validation image and its symbol map; the SDK's `make run` needs its prompt |
+| `konaos-desktop.bin`, `konaos-desktop.map` | the production image, which opens KView, and its symbol map |
+| `start-desktop.sh` | `start.sh` with `konaos-desktop.bin` |
 | `card/` | the starter card folder: `HELLO.EXE`, `KEDIT.EXE`, `KC.EXE`, the gamepad, mouse, sound and graphics programs and `README.TXT` |
 | `plugins/` | the `konaos` plugin, MAME's `json` library plugin and its loader files |
 | `ini/mame.ini` | the bundle's settings: `pluginspath`, and MAME's per-user folders under `$ZEPHYR80_STATE` |
@@ -119,7 +122,8 @@ built (the card programs are the build outputs of the KonaOS checkout):
 
 ```sh
 make -C mame SUBTARGET=pbitz BUILDDIR=build-release DEBUG=0 -j4     # mame/mamepbitz
-make -C /path/to/ZephyrOS build/konaos.bin build/sys/user/hello.exe \
+make -C /path/to/ZephyrOS image validation-image \
+  && make -C /path/to/ZephyrOS build/sys/user/gfx_mouse.exe build/sys/user/sound.exe \
   && make -C /path/to/ZephyrOS \
   && make -C /path/to/ZephyrOS/UserSoftware/KonaEdit \
   && make -C /path/to/ZephyrOS/UserSoftware/KonaCommander \

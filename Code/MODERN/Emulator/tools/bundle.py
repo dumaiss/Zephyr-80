@@ -14,9 +14,11 @@ owners and times are fixed (the time is the KonaOS checkout's HEAD commit).
 
 Layout of the archive's one top directory:
 
-    start.sh        boots KonaOS with the starter card
+    start.sh        boots KonaOS to the shell with the starter card
+    start-desktop.sh  boots the production image, which opens KView
     mamepbitz       runs libexec/mamepbitz on the bundled libraries
-    konaos.bin  konaos.map  card/  ini/  plugins/  docs/  qt-plugins/
+    konaos.bin  konaos.map  konaos-desktop.bin  konaos-desktop.map
+    card/  ini/  plugins/  docs/  qt-plugins/
     lib/  libexec/  MANIFEST.json  README.txt  COPYING  LICENSES.txt
 
 Host requirements are in docs/bundle.md.  This builds nothing: the MAME binary,
@@ -102,6 +104,19 @@ here=$(dirname -- "$(readlink -f -- "$0")")
 exec "$here/mamepbitz" zephyr80 -flash "$here/konaos.bin" -carddir "$here/card" "$@"
 """
 
+START_DESKTOP = """#!/bin/sh
+here=$(dirname -- "$(readlink -f -- "$0")")
+exec "$here/mamepbitz" zephyr80 -flash "$here/konaos-desktop.bin" -carddir "$here/card" "$@"
+"""
+
+# The KonaOS images: (path in the KonaOS checkout, name in the bundle, how it
+# is built). konaos.bin must start at the shell prompt: the SDK's `make run`
+# types its command there. The production image starts the KView desktop.
+IMAGES = (
+    ("build-validation/konaos", "konaos", "make validation-image"),
+    ("build/konaos", "konaos-desktop", "make image"),
+)
+
 MAME_INI = """# Settings of the Zephyr-80 emulator bundle. The wrapper sets the two variables.
 pluginspath               $ZEPHYR80_BUNDLE/plugins
 cfg_directory             $ZEPHYR80_STATE/cfg
@@ -116,7 +131,8 @@ skip_gameinfo             1
 
 README = """Zephyr-80 emulator bundle (KonaOS on MAME)
 
-  ./start.sh                         boots KonaOS with the card in card/
+  ./start.sh                         boots KonaOS to the shell with the card in card/
+  ./start-desktop.sh                 boots the production image: the KView desktop
   ./mamepbitz zephyr80 -flash F ...  MAME with your own options
 
 Needs a 64-bit Linux on x86-64 with a desktop (X11 or XWayland), a kernel from
@@ -323,8 +339,10 @@ def main(argv):
     zephyr = args.zephyr_root.resolve()
     emulator = zephyr / "Code/MODERN/Emulator"
     mame_tree = emulator / "mame"
-    for path, what in ((mame, "the MAME binary"), (konaos / "build/konaos.bin", "the KonaOS image"),
-                       (konaos / "build/konaos.map", "its map"), (mame_tree / "COPYING", "MAME's COPYING")):
+    images = [(konaos / (path + suffix), name + suffix, how)
+              for path, name, how in IMAGES for suffix in (".bin", ".map")]
+    for path, what in ((mame, "the MAME binary"), (mame_tree / "COPYING", "MAME's COPYING"),
+                       *((path, "the KonaOS image file (%s)" % how) for path, _, how in images)):
         if not path.is_file():
             raise SystemExit("bundle.py: %s %s is missing" % (what, path))
     roots = {"konaos": konaos, "zephyr": zephyr, "mame": mame_tree, "emulator": zephyr}
@@ -346,15 +364,15 @@ def main(argv):
 
     stage.add("mamepbitz", WRAPPER.encode(), 0o755, {"repo": "emulator", "path": "tools/bundle.py"})
     stage.add("start.sh", START.encode(), 0o755, {"repo": "emulator", "path": "tools/bundle.py"})
+    stage.add("start-desktop.sh", START_DESKTOP.encode(), 0o755, {"repo": "emulator", "path": "tools/bundle.py"})
     stage.add("ini/mame.ini", MAME_INI.encode(), 0o644, {"repo": "emulator", "path": "tools/bundle.py"})
     stage.add("README.txt", README.encode(), 0o644, {"repo": "emulator", "path": "tools/bundle.py"})
     stage.add("LICENSES.txt", LICENSES.encode(), 0o644, {"repo": "emulator", "path": "tools/bundle.py"})
     stage.add_file("COPYING", mame_tree / "COPYING", 0o644,
                    {"repo": "mame", "path": "COPYING", "changed": changed(mame_tree, "COPYING")})
-    stage.add_file("konaos.bin", konaos / "build/konaos.bin", 0o644,
-                   {"repo": "konaos", "built_from": "make build/konaos.bin", "tree_changed": bool(revisions["konaos"]["changed"])})
-    stage.add_file("konaos.map", konaos / "build/konaos.map", 0o644,
-                   {"repo": "konaos", "built_from": "make build/konaos.bin", "tree_changed": bool(revisions["konaos"]["changed"])})
+    for path, name, how in images:
+        stage.add_file(name, path, 0o644,
+                       {"repo": "konaos", "built_from": how, "tree_changed": bool(revisions["konaos"]["changed"])})
     for plugin in MAME_PLUGINS:
         source = mame_tree / "plugins" / plugin
         if source.is_dir():
