@@ -238,7 +238,7 @@ void fs2_capacity()
 			t.media.present = true;
 		}
 		else
-			check(t.cmd(0x41, name11("FOUR", "BIN")).status == 0, "UNLINK closes all slots");
+			check(t.cmd(0x41, name11("FOUR", "BIN")).status == 0, "UNLINK closes all four handles on the file");
 		check(t.media.open_objects() == 0, "all-slot turnover closes backend contexts");
 		for (auto token : tokens)
 		{
@@ -576,7 +576,27 @@ void fs2_write()
 	r = t.cmd(0x41, name11("RENAMED"));
 	check(r.cls == 0xc1 && r.status == 0 && !t.media.file("/RENAMED"), "UNLINK");
 	r = t.cmd(0x36, cat({ le16(t3), le32(0), le16(4) }));
-	check(r.status == 0x48, "UNLINK closed every FS2 file (FF_FS_LOCK 0)");
+	check(r.status == 0x48, "UNLINK closed the handle on the file");
+
+	// Only the handles on that file close, and only if the operation succeeds.
+	t.media.add_file("/KEEP.BIN", pattern(64, 5));
+	t.media.add_file("/GONE.BIN", pattern(64, 6));
+	u16 const keep = t.cmd(0x3d, cat({ { 0 }, name11("KEEP", "BIN") })).u16_at(0);
+	u16 const gone = t.cmd(0x35, name11("GONE", "BIN")).u16_at(0);
+	auto reads = [&t](u16 token) { return t.cmd(0x36, cat({ le16(token), le32(0), le16(4) })).status; };
+	check(t.cmd(0x44, name11("KEEP2")).status == 0x40, "RMDIR of a missing name: NOT_FOUND");
+	check(t.cmd(0x42, cat({ name11("GONE", "BIN"), name11("KEEP", "BIN") })).status == 0x42, "RENAME onto KEEP.BIN: EXISTS");
+	t.media.read_only = true;
+	check(t.cmd(0x41, name11("GONE", "BIN")).status == 0x44, "UNLINK refused: READ_ONLY");
+	t.media.read_only = false;
+	check(reads(keep) == 0, "after refused operations: KEEP.BIN reads");
+	check(reads(gone) == 0, "after refused operations: GONE.BIN reads");
+	check(t.cmd(0x42, cat({ name11("GONE", "BIN"), name11("GONE2", "BIN") })).status == 0, "RENAME GONE.BIN");
+	check(reads(gone) == 0x48, "RENAME closed the handle on the file");
+	check(reads(keep) == 0, "RENAME left the other handle");
+	check(t.cmd(0x41, name11("GONE2", "BIN")).status == 0, "UNLINK GONE2.BIN");
+	check(reads(keep) == 0, "UNLINK left the other handle");
+	check(t.cmd(0x37, le16(keep)).status == 0 && t.media.open_objects() == 0, "CLOSE KEEP.BIN: nothing left open");
 }
 
 //**************************************************************************

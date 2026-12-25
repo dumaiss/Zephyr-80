@@ -153,7 +153,8 @@ notices a change by itself (`sd_card.c`):
 | any failed card access (past the end, a host I/O error) | the session ends | as above; record access re-initialises and drops the units on its next request |
 | read-only medium refusing a write | the session stays | FR_WRITE_PROTECTED (FS2 44h), or SD_WRITE_REJ for blocks |
 | controller reset (CMD_RESET, machine reset) | every object, the mount and the session are dropped; media stay | tokens are unknown (NO_HANDLE), units unmounted |
-| FS2_RESET, UNLINK, RENAME, RMDIR | (core) | FS2 contexts close as `fs2.c` closes them |
+| FS2_RESET | (core) | every FS2 context closes and the generation advances |
+| UNLINK, RENAME | (core) | the handles on that file close (NO_HANDLE) if the operation succeeds; every other handle stays good |
 
 A record write is a read-modify-write of its block, so its read
 re-initialises a swapped card and the write then succeeds; only a write with

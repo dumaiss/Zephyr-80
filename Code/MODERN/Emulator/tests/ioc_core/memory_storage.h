@@ -258,6 +258,21 @@ public:
 			return f;
 		return lookup(file, FILE) ? fr::OK : fr::INVALID_OBJECT;
 	}
+	virtual fr names(char const *path, object file, bool &same) override
+	{
+		same = false;
+		if (fr const f = gate(); f != fr::OK)
+			return f;
+		obj *o = lookup(file, FILE);
+		if (!o)
+			return fr::INVALID_OBJECT;
+		std::string const p = upper(path);
+		auto it = tree.find(p);
+		if (it == tree.end() || it->second.dir)
+			return fr::NO_FILE;
+		same = o->path == p;
+		return fr::OK;
+	}
 	virtual fr opendir(char const *path, object &dir) override
 	{
 		if (fr const f = gate(); f != fr::OK)

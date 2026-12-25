@@ -847,15 +847,51 @@ void handler_fs2_write(const IocFrame *request, IocFrame *reply)
 #if !FF_FS_READONLY
 /* FF_FS_LOCK is 0, so FatFs will not stop a caller from unlinking or renaming
  * a file it still has open -- its own documentation says the application must
- * prevent that or the volume gets corrupted.  FS2 file handles are declared
- * opportunistic, and handler_fs_delete does the same thing for /SHARED, so
- * close them all rather than try to work out which one names this path.  A
- * caller that had uncommitted data lost nothing it had not already written. */
-static void close_all_files(void)
+ * prevent that or the volume gets corrupted.  So the handles on that one file
+ * are closed, and only those: every other open file keeps its directory entry
+ * and its clusters, and its handle stays good.
+ *
+ * A file is known by its directory entry (sector and place in the sector),
+ * which FatFs keeps in every FIL.  Opening the path once more gives the entry
+ * to compare with; nothing needs closing afterwards, because a read-only FIL
+ * holds no resource when FF_FS_LOCK is 0.
+ *
+ * find_named_files runs before the operation.  It sets a bit in `named` for
+ * each slot that has the file open, and commits those that write: f_unlink
+ * frees the clusters the directory entry names, so the entry must be current.
+ * close_named_files runs after the operation, and only if it succeeded: a
+ * refused delete or rename costs the caller nothing. */
+static uint8_t find_named_files(const char *path, uint8_t *named)
+{
+    static FIL probe;
+    uint8_t i;
+    uint8_t status;
+    FRESULT fr = f_open(&probe, path, FA_READ);
+
+    *named = 0u;
+    if (fr == FR_NO_FILE)       /* a directory, or nothing: no file is open */
+        return IOC_STATUS_OK;
+    if (fr != FR_OK)
+        return map_result(fr);
+    for (i = 0u; i < IOC_FS2_FILE_SLOTS; ++i) {
+        if (!files[i].open || (files[i].fil.dir_sect != probe.dir_sect) ||
+            (files[i].fil.dir_ptr != probe.dir_ptr))
+            continue;
+        if (files[i].writable) {
+            status = map_result(f_sync(&files[i].fil));
+            if (status != IOC_STATUS_OK)
+                return status;
+        }
+        *named |= (uint8_t)(1u << i);
+    }
+    return IOC_STATUS_OK;
+}
+
+static void close_named_files(uint8_t named)
 {
     uint8_t i;
     for (i = 0u; i < IOC_FS2_FILE_SLOTS; ++i) {
-        if (files[i].open) {
+        if ((named & (uint8_t)(1u << i)) != 0u) {
             (void)f_close(&files[i].fil);
             files[i].open = false;
             files[i].writable = false;
@@ -870,6 +906,7 @@ static void namespace_op(const IocFrame *request, IocFrame *reply,
 {
     char path[FS2_PATH_MAX + 1u];
     FATFS *fs;
+    uint8_t named;
     uint8_t status = need_fs(&fs);
     (void)fs;
 
@@ -880,8 +917,12 @@ static void namespace_op(const IocFrame *request, IocFrame *reply,
         if (op == CMD_FS2_MKDIR) {
             status = map_result(f_mkdir(path));
         } else {
-            close_all_files();
-            status = map_result(f_unlink(path));
+            status = find_named_files(path, &named);
+            if (status == IOC_STATUS_OK) {
+                status = map_result(f_unlink(path));
+                if (status == IOC_STATUS_OK)
+                    close_named_files(named);
+            }
         }
     }
     reply_init(request, reply, cls, status, 0u);
@@ -929,6 +970,7 @@ void handler_fs2_rename(const IocFrame *request, IocFrame *reply)
     char from[FS2_PATH_MAX + 1u];
     char to[FS2_PATH_MAX + 1u];
     FATFS *fs;
+    uint8_t named;
     uint8_t status = need_fs(&fs);
     FILINFO info;
     (void)fs;
@@ -941,9 +983,12 @@ void handler_fs2_rename(const IocFrame *request, IocFrame *reply)
      * the read-only status and reads as a permission problem.  Say EXISTS. */
     if ((status == IOC_STATUS_OK) && (f_stat(to, &info) == FR_OK))
         status = IOC_STATUS_FS2_EXISTS;
+    if (status == IOC_STATUS_OK)
+        status = find_named_files(from, &named);
     if (status == IOC_STATUS_OK) {
-        close_all_files();
         status = map_result(f_rename(from, to));
+        if (status == IOC_STATUS_OK)
+            close_named_files(named);
     }
     reply_init(request, reply, RSP_FS2_RENAME, status, 0u);
 #endif

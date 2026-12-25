@@ -92,7 +92,7 @@ layers; results are the firmware's codes and the core converts them.
 |---|---|---|
 | Card session | `card_init`, `card_ready`, `controller_reset` | `sd_card_init`, `sd_card_is_initialized` (false only after a failed access) |
 | Raw blocks | `raw_blocks`, `block_read`, `block_write`, `flush` | `sd_card`, `sd_cache` |
-| FAT volume | `fs_mount`, `fs_unmount`, `fs_geometry`, `stat`, `open`, `close`, `size`, `seek`, `read`, `write`, `truncate`, `sync`, `opendir`, `readdir`, `closedir`, `unlink`, `mkdir`, `rename` | `sdfs`, FatFs (`FRESULT` numbering; `seek` clips a read-only file and grows a writable one) |
+| FAT volume | `fs_mount`, `fs_unmount`, `fs_geometry`, `stat`, `open`, `close`, `size`, `seek`, `read`, `write`, `truncate`, `sync`, `names`, `opendir`, `readdir`, `closedir`, `unlink`, `mkdir`, `rename` | `sdfs`, FatFs (`FRESULT` numbering; `seek` clips a read-only file and grows a writable one) |
 | Volume images | `image_open`, `image_close`, `image_read`, `image_write` | `fatmap_resolve` (`FatMapStatus`) and the volume's blocks |
 
 | State | Owner |

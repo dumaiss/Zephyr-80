@@ -311,6 +311,52 @@ void workload(std::string const &medium, bool folder)
 		check(r.status == OK && r.u32_at(4) > 0 && r.u32_at(0) <= r.u32_at(4) && r.u32_at(8) <= r.u32_at(12), "%s SPACE: free <= total",
 				medium.c_str());
 
+		// UNLINK and RENAME close the handles on that file only.  W is a new
+		// file with a part of its data still in the controller's window; R has
+		// the same name as D in another directory.
+		{
+			u32 before = c.t.cmd(0x3c).u32_at(0);
+			check(c.st(0x43, n83("OTHER")) == OK && c.push("OTHER") == OK, "%s MKDIR OTHER", medium.c_str());
+			bytes const rdata = pattern(3000, 0x21), wdata = pattern(1536, 0x33);
+			check(c.write_file("D.BIN", rdata), "%s OTHER/D.BIN", medium.c_str());
+			u16 r1, d1, d2, w1;
+			check(c.open_ro("D.BIN", r1, size) == OK, "%s open OTHER/D.BIN", medium.c_str());
+			c.root();
+			check(c.open_rw(1, "W.BIN", w1, size) == OK, "%s create W.BIN", medium.c_str());
+			check(c.write(w1, 0, bytes(wdata.begin(), wdata.begin() + 300)) == OK, "%s W.BIN: 300 bytes", medium.c_str());
+			check(c.open_rw(1, "D.BIN", d1, size) == OK && c.write(d1, 0, pattern(512, 9)) == OK, "%s create D.BIN", medium.c_str());
+			check(c.open_ro("D.BIN", d2, size) == OK, "%s D.BIN a second time", medium.c_str());
+			check(c.rename("D.BIN", "W.BIN") == EXISTS && c.st(0x41, n83("NONE")) == NOT_FOUND, "%s refused operations", medium.c_str());
+			check(c.write(d1, 512, pattern(512, 10)) == OK, "%s D.BIN still open after them", medium.c_str());
+			check(c.st(0x41, n83("D.BIN")) == OK, "%s UNLINK D.BIN", medium.c_str());
+			check(c.read(d1, 0, 16, got) == 0x48 && c.read(d2, 0, 16, got) == 0x48, "%s both handles on D.BIN: NO_HANDLE", medium.c_str());
+			check(c.read(r1, 512, 512, got) == OK && got == bytes(rdata.begin() + 512, rdata.begin() + 1024), "%s OTHER/D.BIN still reads", medium.c_str());
+			check(c.write(w1, 300, bytes(wdata.begin() + 300, wdata.begin() + 812)) == OK, "%s W.BIN still writes", medium.c_str());
+			check(c.write_file("X.TMP", pattern(5000, 7)) && c.rename("X.TMP", "Y.TMP") == OK && c.st(0x41, n83("Y.TMP")) == OK,
+					"%s create, rename and unlink another file", medium.c_str());
+			check(c.write(w1, 812, bytes(wdata.begin() + 812, wdata.begin() + 1324)) == OK &&
+					c.write(w1, 1324, bytes(wdata.begin() + 1324, wdata.end())) == OK, "%s W.BIN: the rest", medium.c_str());
+			check(c.read(r1, 2560, 440, got) == OK && got == bytes(rdata.begin() + 2560, rdata.end()), "%s OTHER/D.BIN: its end", medium.c_str());
+			check(c.close(w1) == OK && c.close(r1) == OK, "%s close both", medium.c_str());
+			check(c.read_file("W.BIN") == wdata, "%s W.BIN reads back whole", medium.c_str());
+			// A file open for writing is renamed: its data so far go with it.
+			check(c.open_rw(0, "W.BIN", w1, size) == OK && c.write(w1, 1536, pattern(100, 1)) == OK, "%s append to W.BIN", medium.c_str());
+			check(c.rename("W.BIN", "V.BIN") == OK && c.write(w1, 0, pattern(16, 2)) == 0x48, "%s RENAME: its handle NO_HANDLE", medium.c_str());
+			check(c.read_file("V.BIN").size() == 1636, "%s V.BIN has the appended bytes", medium.c_str());
+			// Four files are open at once again, so no slot leaked.
+			u16 all[4];
+			for (u16 &h : all)
+				check(c.open_ro("V.BIN", h, size) == OK, "%s four handles", medium.c_str());
+			check(c.st(0x41, n83("V.BIN")) == OK, "%s UNLINK V.BIN, open four times", medium.c_str());
+			for (u16 h : all)
+				check(c.read(h, 0, 16, got) == 0x48, "%s all four closed", medium.c_str());
+			check(c.push("OTHER") == OK && c.st(0x41, n83("D.BIN")) == OK, "%s UNLINK OTHER/D.BIN", medium.c_str());
+			c.root();
+			check(c.st(0x44, n83("OTHER")) == OK, "%s RMDIR OTHER", medium.c_str());
+			if (medium.find("older") == std::string::npos)
+				check(c.t.cmd(0x3c).u32_at(0) == before, "%s no cluster lost", medium.c_str());
+		}
+
 		// A token from before FS2_RESET is stale.
 		check(c.open_ro("REN.BIN", token, size) == OK, "%s OPEN_RO REN.BIN", medium.c_str());
 		c.t.cmd(0x32);

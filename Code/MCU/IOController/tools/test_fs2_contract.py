@@ -42,7 +42,9 @@ assert "IOC_FS2_STATUS_STALE" not in header  # status spelling is FS2_STALE
 assert "IOC_STATUS_FS2_STALE" in header
 # A namespace mutation on a path some handle still holds open corrupts the
 # volume, because FF_FS_LOCK is 0 and FatFs does not police it.
-assert "close_all_files();" in fs2
-assert fs2.count("close_all_files();") >= 2, "unlink and rename must both close handles"
+# Only the handles on that file close; the others stay good.
+assert "close_all_files" not in fs2
+assert fs2.count("status = find_named_files(") == 2, "unlink and rename must both look for handles"
+assert fs2.count("close_named_files(named);") == 2, "unlink and rename must both close them"
 print("PASS: FS2 v1 commands (and READ_RUN) admitted/dispatched, 4 FIL + 1 DIR, "
-      "shared bulk staging, namespace ops close open handles")
+      "shared bulk staging, namespace ops close the handles on their file only")
