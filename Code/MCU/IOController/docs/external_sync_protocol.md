@@ -142,3 +142,43 @@ byte onto the wire.
 the only normal operation permitted to release `/SYNC`, re-enter Hunt, and
 repeat the setup clocks. Ordinary timeout, CRC failure, FIFO overrun, or idle
 clock stop does not automatically destroy the established boundary.
+
+## Shared HID doorbell
+
+Normal firmware advertises HID_SERVICE at PING DATA byte 16, level 77.
+Check that byte in a valid PING reply before sending 13h. An unrecognised
+class can be dropped without a reply. Diagnostic firmware reports level 76
+and omits this command. The reply is 93h with the request sequence. The
+existing capture, CRC, grant, lane and bulk rules are unchanged.
+
+| Request DATA | Reply DATA |
+|---|---|
+| mask | applied mask |
+| mask, keyboard capacity, take mouse | remaining sources, keyboard depth, dropped sequences, optional mouse report, keys |
+
+Mask and remaining use bit 0 for keyboard and bit 1 for mouse. Reset enables
+only keyboard. The one-byte form replaces the entire mask and recomputes the
+level immediately. Zero disables both signals without discarding input.
+Capacity is 0–16 with take mouse 0 and 0–13 with take mouse 1. Illegal mask
+bits, lengths, capacities or flags return status 01h and no DATA, with no
+change to the queue, accumulator or mask. Invalid framing still has no reply.
+
+The optional report occupies ten bytes. Its first nine match HID_MOUSE
+(12h), followed by the OR of released buttons. The rest of the reply holds
+the returned keys, up to 26 DATA bytes overall. A take clears motion, both
+edge sets and activity. Motion and vertical wheel saturate independently at
+±32767 per addition. Any nonzero decoded motion or vertical wheel, or a change
+in buttons, latches activity even when later reports cancel the movement.
+The edge sets coalesce presses and releases without ordering or counts.
+Unplug releases held buttons and preserves unread data. A still mouse and
+unchanged held buttons remain silent. HID_INPUT (0Eh) reads keys only.
+
+The line is active low when any enabled source is pending. USB callbacks
+and command dispatch share the foreground loop. Service takes only selected
+data, reports all remaining causes and installs the requested mask minus
+those causes before USB runs again. The host must retain each returned hint
+until it drains or explicitly rearms that source. This prevents an unread
+mouse from obscuring keyboard arrivals. Later input either joins an existing
+hint or updates the level. No clear occurs on grant or transmission. A lost
+reply after a take can lose transient input. Restore the desired mask after
+reset or uncertain service, including when the line reads idle.

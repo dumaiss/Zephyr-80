@@ -89,7 +89,7 @@ static void platform_init(void)
     /* SIO1 modem control: the PIC drives all four, parked deasserted.
      *
      * /CTSB is the HID input doorbell, not flow control -- it is asserted
-     * while the keyboard queue holds bytes and released when it empties.  See
+     * for pending enabled sources (keyboard only after reset). See
      * input_doorbell_update() in ioc_hid.c.  Parking it idle here is the safe
      * default: a host that samples it before this runs reads "no input".
      */

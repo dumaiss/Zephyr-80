@@ -118,6 +118,10 @@ bool dispatch_command(const IocFrame *request, IocFrame *reply)
         return true;
 
 #if !IOC_DIAGNOSTIC_BUILD
+    case CMD_HID_SERVICE:
+        handler_hid_service(request, reply);
+        return true;
+
     case CMD_HID_MOUSE:
         handler_hid_mouse(request, reply);
         return true;

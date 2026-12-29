@@ -35,7 +35,7 @@ already claims `RESET()` and `NMI`.
 | 10 | RB2 | `SIO_MISO` | Input | - | `SIO_MISO_PORT` | SIO bus data, device -> PIC. Samples SIO1/B `TXDB` when `/SIOB_CS` is asserted. SPI2 SDI (reset default). |
 | 11 | RB3 | `SIO_SCK` | Output | - | `SIO_SCK_LAT` | SIO bus clock. Drives SIO1/B `RXTXCB` through a 74AHCT125 gate. Idle high to match the gated clock's pull-up. The board only activates it toward an SIO while that SIO's select is asserted. SPI2 SCK (reset default input mapping). |
 | 16 | RB4 | `/DCDA` | Output | Low | `DCDA_LAT` | SIO1/A software RX-admission level. Auto Enables is off, so it never gates or disables the receiver. |
-| 17 | RB5 | `/CTSB` | Output | Low | `CTSB_LAT` | SIO1/B clear-to-send. Parked idle. |
+| 17 | RB5 | `/CTSB` | Output | Low | `CTSB_LAT` | SIO1/B HID doorbell for enabled keyboard or mouse activity. Keyboard only at reset. |
 | 18 | RB6 | `ICSPCLK` | - | - | - | Programming. |
 | 19 | RB7 | `ICSPDAT` | - | - | - | Programming. |
 

@@ -15,8 +15,8 @@
  *   byte 1      sequence number
  *   byte 2      status / flags
  *   byte 3      payload length (consumer-defined)
- *   bytes 4-19  payload (up to 16 bytes)
- *   bytes 20-31 reserved / command-specific
+ *   bytes 4-29  command payload (up to 26 bytes)
+ *   bytes 30-31 mailbox reserve
  */
 #define IOC_FRAME_SIZE  32
 
@@ -169,6 +169,7 @@
 #define CMD_VOL_INFO         0x11
 /* Mouse motion since the last read; see IOC_OFF_HID_MOUSE_* below. */
 #define CMD_HID_MOUSE        0x12
+#define CMD_HID_SERVICE      0x13
 #define CMD_RT_CLOCK         0x50   /* rate u16 LE (0 stops), lane pause us */
 
 /* Shared folder, for CP/M user space only.  Not a BIOS feature: these are
@@ -229,6 +230,7 @@
 #define RSP_HID_STATUS       0x8D
 #define RSP_HID_INPUT        0x8E
 #define RSP_HID_MOUSE        0x92
+#define RSP_HID_SERVICE      0x93
 #define RSP_RT_CLOCK         0xD0
 #define RSP_VOL_MOUNT        0x90
 #define RSP_VOL_INFO         0x91
@@ -494,6 +496,21 @@
 #define IOC_HID_MOUSE_PAYLOAD_LEN   9u
 #define IOC_HID_MOUSE_MOUNTED       0x01u
 #define IOC_HID_MOUSE_DECODED       0x02u
+
+/* HID_SERVICE (normal profile). DATA[0] selects /CTSB sources, keyboard
+ * bit 0 and mouse bit 1. One byte replaces and echoes the mask. Three
+ * bytes request mask, key capacity and take-mouse (0/1). Max 16 keys
+ * alone or 13 with mouse. Invalid DATA returns ERROR with no effects.
+ * Successful service returns remaining sources, queue depth, drops,
+ * optional HID_MOUSE + released, then as many keys as fit the request.
+ * Service arms only desired sources absent from remaining. A host which
+ * has received a cause owns the readiness hint until it drains or rearms.
+ * DATA length determines key count. 3 + 10 + 13 = 26 bytes. */
+#define IOC_HID_SERVICE_MASK        0x03u
+#define IOC_HID_SERVICE_KEYS        16u
+#define IOC_HID_SERVICE_BOTH        13u
+#define IOC_HID_SERVICE_META        3u
+#define IOC_HID_SERVICE_MOUSE       10u
 
 /* HID_STATUS reply payload.  /USB_INT is reported as the raw pin level so a
  * low asserted interrupt remains visible even though this bring-up phase does
@@ -914,7 +931,12 @@
  * 76: CMD_RT_CLOCK (50h): the host's real-time interrupt, PWM1 pulsing /NMI
  *     with a lane pause after each pulse (rt_clock.h).  Additive: a host
  *     that never sends it sees no change. */
+/* 77 advertises HID_SERVICE. Diagnostic builds omit mouse decoding. */
+#if IOC_DIAGNOSTIC_BUILD
 #define IOC_FW_LEVEL  76
+#else
+#define IOC_FW_LEVEL  77
+#endif
 
 /* PING reply: a snapshot of the power handshake pins.
  *

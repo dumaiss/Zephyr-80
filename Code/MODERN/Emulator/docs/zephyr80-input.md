@@ -54,13 +54,36 @@ The module (`tuh_hid_report_received_cb`, `hid_mouse_take`) keeps, per report:
 
 `HID_MOUSE` answers flags (D0 an interface is mounted, D1 reports decode),
 buttons held, buttons pressed, then dx, dy and wheel (16-bit little endian)
-since the last read, and **takes**: it clears `pressed` and the three motion
-accumulators; the held buttons and the totals stay. With no mouse every field
-is zero. A report that is not ID 02h with 7 bytes is counted and kept raw (page
-7) and decodes to nothing. Removing the interface clears the buttons, the
-decode flag and the pending motion and keeps the totals; a controller reset
-clears everything. Nothing here queues a keyboard byte or rings `/CTSB`, and
-there is no interrupt.
+since the last read. A take clears motion, activity, pressed and released.
+The current buttons and wrapping diagnostic totals stay. A report with the
+wrong ID or length remains raw on page 7 and cannot ring the doorbell.
+Removing the interface clears the mounted and decoded flags, releases any
+held buttons and preserves motion and both sets of edges until a take.
+
+### Shared input doorbell
+
+A validated PING level of at least 77 permits HID_SERVICE (13h, reply 93h).
+Its one-byte form sets and echoes the notification mask. Bit 0 enables
+keyboard and bit 1 enables mouse signalling. Reset enables only keyboard.
+The active-low SIO1/B `/CTSB` level reflects any enabled pending source.
+Motion on either axis, vertical wheel or a button transition sets mouse
+activity. This survives opposite movements and remains set until a take.
+A still mouse, repeated held buttons and horizontal scroll alone stay quiet.
+
+The three-byte form takes a mask, key capacity and take-mouse flag (0 or 1).
+Capacity is 0–16 without mouse and 0–13 with mouse. The reply starts with
+remaining sources, queued count and drops. An optional nine-byte mouse report
+plus one released-button byte precedes the returned keys. Edges coalesce by
+button and do not encode order. A release and repress can therefore set both
+edge bytes while the button remains held. Bad lengths, mask bits, flags or
+capacities return status 01h without side effects.
+
+Service leaves pending sources inhibited and reports them even if masked.
+The host keeps those hints until consumption or explicit rearming. Unread
+mouse data cannot keep waking keyboard waiters. Report delivery and command
+dispatch are serialized, so later input joins an existing hint or reasserts
+the level. A lost reply after a take can lose transient input. No new interrupt
+or transport acknowledgement is involved.
 
 ### The device
 
@@ -211,7 +234,7 @@ mounted device in its device count. Pages 6 and 7 are the module's live state
 
 Save-registered: the module's device counters, the pad slots (address, first
 arm, report count, length, next poll), the latches and keypad codes, the second
-interface, the mouse's totals, buttons, decode flag, pending motion and presses
+interface, the mouse's totals, buttons, decode flag, pending motion, both edge sets, activity and mask
 (the `hid.*` items of the IO controller); each pad's slot (`m_pad_slot`); the
 mouse's last field positions, motion owed, button ring and last states; each
 device's connection as of its last scan. Mounting follows the devices' scans

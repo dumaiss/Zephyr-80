@@ -282,6 +282,7 @@ local function items_of(device, names)
 	return table.concat(out, " ")
 end
 local HID_ITEMS = { "hid.m_mouse_x", "hid.m_mouse_y", "hid.m_mouse_wheel", "hid.m_mouse_buttons", "hid.m_mouse_decoded",
+	"hid.m_mouse_released", "hid.m_mouse_active", "hid.m_notify_mask",
 	"hid.m_pend_x", "hid.m_pend_y", "hid.m_pend_wheel", "hid.m_mouse_pressed", "hid.m_other_addr", "hid.m_other_reports",
 	"hid.m_pad_addr", "hid.m_pad_reports", "hid.m_pad_next_poll", "latch.m_value", "latch.m_keypad", "m_pad_slot" }
 local MOUSE_ITEMS = { "m_last_x", "m_last_y", "m_last_wheel", "m_synced", "m_dx", "m_dy", "m_wheel", "m_ring_count", "m_scanned", "m_sent" }

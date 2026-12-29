@@ -27,8 +27,9 @@ SEQ, STATUS and DATA (3–29 on the command lane, 3 + 1…512 on the bulk lane);
 CRC-16-CCITT (1021h, preset 0, MSB-first, no final XOR) over LEN_LO to the last
 DATA byte. A request is the first position in the 36-byte window holding a
 whole packet with an admitted class (`external_sync.c` `is_command_class`), a
-zero STATUS and a valid CRC; a window of marking idle, a bad CRC or length, a
-packet running past the window, an unadmitted class or a nonzero STATUS gets no
+STATUS of 00h (automatic reply) or 80h (host grant) and a valid CRC. The
+transport strips the flag before dispatch. Marking idle, a bad CRC or length,
+a packet running past the window, an unadmitted class or other STATUS gets no
 reply and counts as an abort. A broken frame does not hide a valid one after
 it. The reply carries the request's SEQ and is rebuilt from a zeroed mailbox
 every time, so no byte of an earlier reply survives into it.
@@ -41,7 +42,7 @@ with no `-card` or `-carddir` media: the firmware with no card in the socket
 
 | Class | Reply | Behaviour | Empty socket | Served from |
 |---|---|---|---|---|
-| 01h PING | 81h | echo of DATA 0–15, level 75, power byte (6Fh synced, 2Fh not), service and abort counters | 00h | core |
+| 01h PING | 81h | echo of DATA 0–15, level 77, power byte (6Fh synced, 2Fh not), service and abort counters | 00h | core |
 | 02h RESET | none | the machine resets 10 ms later (`handler_reset`); READY stays low | — | core |
 | 03h SD_READ | 83h | first 16 bytes of card block 0; on failure 8 SD-trace bytes, which read zero (no SPI trace is modelled) | 15h | card media |
 | 04h, 05h, 07h, 0Bh | FEh | BULK_TEST, SD_READ_BULK, SD_WRITE_BULK, PROFILE are diagnostic-profile classes: admitted, then unknown | 02h | core |
@@ -55,7 +56,8 @@ with no `-card` or `-carddir` media: the firmware with no card in the socket
 | 0Fh SD_READ_BLOCK | 8Fh | READY, 512 bytes, block echo | 15h | card media |
 | 10h VOL_MOUNT | 90h | the unit dropped, then `/CPM/<name>` of exactly 8 MiB mounted; unit ≥ 2 30h, missing 10h, wrong size 32h | 15h | card media |
 | 11h VOL_INFO | 91h | unit, mode, extents, base block, records, name, boot guard (clear) | 00h, unmounted | card media |
-| 12h HID_MOUSE | 92h | flags, buttons, presses, dx/dy/wheel since the last read (capped at ±32767), then the presses and motion cleared | 00h; flags 0 and zeros with no mouse | HID module (mouse) |
+| 12h HID_MOUSE | 92h | flags, buttons, presses, dx/dy/wheel since the last read (capped at ±32767), then the presses and motion cleared | 00h; flags 0 if absent, unread data retained | HID module (mouse) |
+| 13h HID_SERVICE | 93h | [mask or selective fetch](zephyr80-input.md#shared-input-doorbell) with release information | 00h, malformed DATA 01h | HID module |
 | 20h–28h FS_* | A0h–A8h | the `/SHARED` folder: one directory session, one file handle, explicit offsets, ≤ 512-byte chunks, close truncates to the exact size, self-test sum | 13h (READDIR, READ, WRITE, CLOSE without a handle: 36h) | card media |
 | 30h FS2_CAPS | B0h | version 1, flags 1FFEh, generation, chunk 512, 2 files, 1 directory, 16 components, 2-byte tokens | 00h | core |
 | 31h FS2_GENERATION | B1h | the generation | 00h | core |
@@ -153,9 +155,9 @@ command byte reaches them.
 | HID input queue | 128 bytes, a key's bytes whole or dropped, drop count saturating at FFh; a repeat only below 64 |
 | Volume units | 2 |
 
-The core object is 3272 bytes on x86-64 (buffers 2688, resolver 240, the HID
-module 168 of which 128 are its queue, the rest counters, tables and two
-pointers); the transport adds 36 + 35 + 539 bytes of lane buffers.
+The x86-64 host probe measures 3,344 bytes for the core, including 232
+bytes for HID with its 128-byte queue. The transport adds 36 + 35 + 539
+bytes of lane buffers.
 Every member of both is save-registered.
 
 ## Not modelled

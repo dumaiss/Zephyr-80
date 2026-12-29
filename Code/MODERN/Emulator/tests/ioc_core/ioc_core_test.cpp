@@ -22,7 +22,7 @@ void framing()
 	reply_t r = t.serve(cat({ { 0xff, 0x00, 0x13, 0xa5 }, packet(0x01, 7, ping_data) }));
 	check(r.answered && r.cls == 0x81 && r.seq == 7 && r.status == 0 && r.data.size() == 26, "PING after leading bytes");
 	check(bytes(r.data.begin(), r.data.begin() + 16) == ping_data, "PING echoes DATA 0-15");
-	check(r.data[16] == 76 && r.data[17] == 0x6f, "PING level 76, power 6Fh (handler_ping)");
+	check(r.data[16] == 77 && r.data[17] == 0x6f, "PING level 77, power 6Fh (handler_ping)");
 	check(r.u16_at(18) == 1 && r.u16_at(20) == 0, "PING counters calls 1 aborts 0 (svc_calls/svc_aborts)");
 
 	// Malformed windows are dropped without a reply and counted as aborts.
@@ -38,7 +38,7 @@ void framing()
 	bytes truncated = packet(0x01, 10, pattern(20, 1));
 	check(!t.serve(cat({ bytes(10, 0xff), bytes(truncated.begin(), truncated.end()) })).answered,
 			"packet running past the 36-byte window: no reply");
-	check(!t.serve(packet(0x13, 11, {})).answered, "class 13h (not admitted): no reply");
+	check(!t.serve(packet(0x14, 11, {})).answered, "class 14h (not admitted): no reply");
 	check(!t.serve(packet(0x29, 11, {})).answered, "class 29h (not admitted): no reply");
 	check(!t.serve(packet(0x46, 11, {})).answered, "class 46h (not admitted): no reply");
 	check(!t.serve(packet(0x01, 11, {}, 0x01)).answered, "request STATUS 01h: no reply");

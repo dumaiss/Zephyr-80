@@ -101,9 +101,9 @@ transport sets a timer for the due tick.
 The queue holds 128 bytes (`HID_INPUT_QUEUE_SIZE`). A key's translation is
 admitted whole or not at all (`input_reserve`): a sequence that does not fit
 is refused and counts one drop, and the drop count saturates at FFh. `/CTSB`
-is asserted while the queue holds anything and released when it empties; it
-is a level, so a guest that samples late still sees it, and a partial dequeue
-leaves it asserted.
+defaults to the keyboard queue level. A partial HID_INPUT dequeue leaves
+it asserted when keyboard signalling is enabled. [HID_SERVICE](zephyr80-input.md#shared-input-doorbell)
+can select both sources and transfer unread causes to host readiness hints.
 
 `HID_INPUT` (0Eh) dequeues up to the request's DATA 0 bytes, at most 24, and
 answers `queued`, `dropped`, then the bytes (`handler_hid_input`); DATA 0 = 0

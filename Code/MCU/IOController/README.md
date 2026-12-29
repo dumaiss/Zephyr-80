@@ -108,6 +108,8 @@ its own with a ramp.
 
 ## USB HID Bring-Up
 
+Normal firmware supports [selective keyboard and mouse service](docs/external_sync_protocol.md#shared-hid-doorbell) on the existing SIO1/B doorbell.
+
 TinyUSB 0.20.0 supplies the MAX3421E host, hub and HID class code.  The IOC's
 adapter is isolated in `src/ioc_hid.c`; it shares SPI1 only through the central
 one-hot selector, so selecting the MAX3421E always releases the SD card and

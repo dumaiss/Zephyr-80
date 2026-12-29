@@ -80,6 +80,13 @@ local function hid_input(wanted)
     return d[1], d[2], bytes
 end
 
+-- Level 77 service through the granting command path.
+local function service(data)
+    local s = next_seq()
+    local x = L.exchange(0x13, s, data, {status = 0x80, grant = 3})
+    return L.expect_reply(x, 0x93, s, "HID_SERVICE").data
+end
+
 -- Controller reads by the Z80 (IN A,(C)): the 32 bytes of E0h-FFh.
 local function scan()
     L.post(11)
@@ -208,6 +215,39 @@ H.case_body("mouse-lane", function()
     H.check(not doorbell(), "/CTSB released after the drain")
     notes[#notes + 1] = "a key queued 'a' beside mouse motion; neither disturbed the other"
 
+    -- Negotiate before selecting both sources. The first command reports
+    -- old activity even though mouse signalling was off at the time.
+    L.ping(next_seq())
+    Mo.move(3, -7)
+    frames(2)
+    H.check(not doorbell(), "motion rings with default mask")
+    local d = service({3})
+    H.check(#d == 1 and d[1] == 3 and doorbell(), "arm sees unread motion")
+    d = service({3,0,0})
+    H.check(#d == 3 and d[1] == 2 and not doorbell(), "classify and inhibit pending mouse")
+    Mo.move(-3, 7)
+    frames(2)
+    H.check(not doorbell(), "continuing mouse activity woke a keyboard waiter")
+    K.tap("B")
+    K.frames(2)
+    H.check(doorbell(), "key must signal behind inhibited mouse")
+    d = service({3,13,1})
+    H.check(#d == 14 and d[1] == 0 and d[2] == 0 and d[4] == 3 and
+        u16(d,7) == 0 and u16(d,9) == 0 and d[14] == 0x62 and not doorbell(), "combined reply %s", L.hx(d))
+    Mo.button("Left", true)
+    frames(2)
+    H.check(doorbell(), "new press after rearm")
+    d = service({3,0,1})
+    H.check(#d == 13 and d[5] == 1 and d[6] == 1 and d[13] == 0, "press %s", L.hx(d))
+    frames(3)
+    H.check(not doorbell(), "unchanged button generated a wake")
+    Mo.button("Left", false)
+    frames(2)
+    H.check(doorbell(), "release without motion must ring")
+    d = service({3,0,1})
+    H.check(d[5] == 0 and d[6] == 0 and d[13] == 1 and not doorbell(), "release %s", L.hx(d))
+    notes[#notes + 1] = "granted 13h: mask, retained motion, combined key, stationary and release"
+
     -- Page 7 shows the raw interface and the wrapping totals.
     p7 = status_page(7)
     H.check(p7[2] == 1 and p7[3] == 1 and u16(p7, 4) > 20 and p7[6] == 7 and p7[7] == 2,
@@ -217,9 +257,12 @@ H.case_body("mouse-lane", function()
     Mo.button("Middle", true)
     frames(2)
     Mo.move(50, 50)
+    frames(2) -- get the motion to the IOC before unplug
     Mo.connect(false)
     frames(2)
-    expect("removed", take(), 0, 0, 0, 0, 0, 0)
+    d = service({3,0,1})
+    H.check(#d == 13 and d[4] == 0 and d[5] == 0 and d[6] == 4 and d[13] == 4 and
+        u16(d,7) == 50 and u16(d,9) == 50 and not doorbell(), "unplug %s", L.hx(d))
     p7 = status_page(7)
     H.check(p7[2] == 0 and p7[15] == 0, "page 7 after removal: address %d, buttons %d", p7[2], p7[15])
     Mo.move(9, 9)
@@ -235,7 +278,7 @@ H.case_body("mouse-lane", function()
     Mo.button("Middle", false)
     frames(2)
     expect("released", take(), 3, 0, 0, 0, 0, 0)
-    notes[#notes + 1] = "removed with the middle held and 50,50 owed: flags 0, nothing pending; replugged: the held button is one press"
+    notes[#notes + 1] = "removed with the middle held and 50,50 owed: flags 0, both edges and 50,50 retained; replugged: the held button is one press"
 
     -- A machine reset: pending motion and the held button; the new
     -- enumeration reports the button held now once.
@@ -247,6 +290,7 @@ H.case_body("mouse-lane", function()
     local t0 = H.now()
     H.wait(function() return H.now() > t0 + 0.02 end, 1, "the reset")
     start()
+    H.check(not doorbell(), "reset must disable mouse notifications")
     expect("after a reset with the left button held", take(), 3, 1, 1, 0, 0, 0)
     Mo.button("Left", false)
     frames(2)
@@ -662,7 +706,11 @@ local function hold_input(positions)
 end
 
 local function snapshot()
-    local m = take()
+    H.check(doorbell(), "pending mouse must assert saved /CTSB")
+    local d = service({2,0,1})
+    H.check(#d == 13 and d[1] == 1 and d[2] == 1 and d[13] == 1 and not doorbell(),
+        "saved key, mouse release or mask lost %s", L.hx(d))
+    local m = {flags=d[4], buttons=d[5], pressed=d[6], dx=u16(d,7), dy=u16(d,9)-65536, wheel=u16(d,11)}
     local p7 = status_page(7)
     return string.format("%d %d %d %d %d %d | %02X %02X | %d %d %d %d", m.flags, m.buttons, m.pressed, m.dx, m.dy, m.wheel,
         port(0xfc), port(0xff), u16(p7, 16), u16(p7, 18), u16(p7, 20), p7[15])
@@ -677,6 +725,8 @@ H.case_body("mouse-state-save", function()
     Mo.move(5, 5)
     frames(2)
     expect("consumed before the save", take(), 3, 0, 0, 5, 5, 0)
+    L.ping(next_seq())
+    service({2})
     -- Unread at the save: motion, a click (down and up), a held right button.
     Mo.move(11, -7, 2)
     frames(2)
@@ -701,12 +751,20 @@ H.case_body("mouse-state-save", function()
     return string.format("saved at %.4f s with 11,-7,+2 read-pending, 21,0 not yet scanned, a click and the right button held, pads 3D/77: the continuing run reads %s", saved, line)
 end)
 
-H.case_body("mouse-state-load", function()
+-- Digital fields must be held before the first restored frame scans them.
+-- Waiting for the case coroutine would briefly release and re-press Right
+-- and queue a second 5. Analog fields are established at the same time.
+local saved, want
+if H.case == "mouse-state-load" then
     local f = assert(io.open(STATE_FILE, "r"))
-    local saved, x, y, w, want = f:read("l"):match("^(%S+)\t(%d+)\t(%d+)\t(%d+)\t(.*)$")
+    local x, y, w
+    saved, x, y, w, want = f:read("l"):match("^(%S+)\t(%d+)\t(%d+)\t(%d+)\t(.*)$")
     f:close()
     saved = tonumber(saved)
     hold_input({ tonumber(x), tonumber(y), tonumber(w) })
+end
+
+H.case_body("mouse-state-load", function()
     H.wait(function() return H.now() > saved end, saved + 2, "the restore")
     frames(4)
     local got = snapshot()

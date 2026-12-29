@@ -448,6 +448,9 @@ static bool is_command_class(uint8_t value)
            (value == CMD_HID_STATUS) ||
            (value == CMD_HID_INPUT) ||
            (value == CMD_HID_MOUSE) ||
+#if !IOC_DIAGNOSTIC_BUILD
+           (value == CMD_HID_SERVICE) ||
+#endif
            (value == CMD_XFER_STATUS) ||
            (value == CMD_VOL_MOUNT) ||
            (value == CMD_VOL_INFO) ||

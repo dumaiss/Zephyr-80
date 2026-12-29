@@ -714,28 +714,83 @@ void handler_hid_input(const IocFrame *request, IocFrame *reply)
 }
 
 #if !IOC_DIAGNOSTIC_BUILD
+/** Encode one foreground snapshot. Static staging avoids an address
+ * into XC8's overlaid automatic storage. Both commands share it. */
+static void mouse_payload(uint8_t *data, bool extended)
+{
+    static HidMouseRead m;
+    hid_mouse_take(&m);
+    data[0] = m.flags;
+    data[1] = m.buttons;
+    data[2] = m.pressed;
+    data[3] = (uint8_t)m.dx;
+    data[4] = (uint8_t)(m.dx >> 8);
+    data[5] = (uint8_t)m.dy;
+    data[6] = (uint8_t)(m.dy >> 8);
+    data[7] = (uint8_t)m.wheel;
+    data[8] = (uint8_t)(m.wheel >> 8);
+    if (extended)
+        data[9] = m.released;
+}
+
 void handler_hid_mouse(const IocFrame *request, IocFrame *reply)
 {
-    /* Static: passed by pointer into a nested accessor, see
-     * handler_hid_status(). */
-    static HidMouseRead m;
-
-    hid_mouse_take(&m);
     memset(reply->bytes, 0, IOC_FRAME_SIZE);
-    reply->bytes[IOC_OFF_CLASS]  = RSP_HID_MOUSE;
-    reply->bytes[IOC_OFF_SEQ]    = request->bytes[IOC_OFF_SEQ];
-    reply->bytes[IOC_OFF_STATUS] = IOC_STATUS_OK;
-    reply->bytes[IOC_OFF_LEN]    = IOC_HID_MOUSE_PAYLOAD_LEN;
+    reply->bytes[IOC_OFF_CLASS] = RSP_HID_MOUSE;
+    reply->bytes[IOC_OFF_SEQ] = request->bytes[IOC_OFF_SEQ];
+    reply->bytes[IOC_OFF_LEN] = IOC_HID_MOUSE_PAYLOAD_LEN;
+    mouse_payload(&reply->bytes[IOC_OFF_PAYLOAD], false);
+}
 
-    reply->bytes[IOC_OFF_HID_MOUSE_FLAGS]       = m.flags;
-    reply->bytes[IOC_OFF_HID_MOUSE_BUTTONS]     = m.buttons;
-    reply->bytes[IOC_OFF_HID_MOUSE_PRESSED]     = m.pressed;
-    reply->bytes[IOC_OFF_HID_MOUSE_DX]          = (uint8_t)m.dx;
-    reply->bytes[IOC_OFF_HID_MOUSE_DX + 1u]     = (uint8_t)(m.dx >> 8);
-    reply->bytes[IOC_OFF_HID_MOUSE_DY]          = (uint8_t)m.dy;
-    reply->bytes[IOC_OFF_HID_MOUSE_DY + 1u]     = (uint8_t)(m.dy >> 8);
-    reply->bytes[IOC_OFF_HID_MOUSE_WHEEL]       = (uint8_t)m.wheel;
-    reply->bytes[IOC_OFF_HID_MOUSE_WHEEL + 1u]  = (uint8_t)(m.wheel >> 8);
+void handler_hid_service(const IocFrame *request, IocFrame *reply)
+{
+    /* USB callbacks and dispatch run in the same foreground loop. Validate
+     * the entire request before any take, then transfer unread causes to
+     * the reply and publish the new level before USB can run again. */
+    const uint8_t len = request->bytes[IOC_OFF_LEN];
+    const uint8_t mask = request->bytes[IOC_OFF_PAYLOAD];
+    const uint8_t capacity = request->bytes[IOC_OFF_PAYLOAD + 1u];
+    const uint8_t mouse = request->bytes[IOC_OFF_PAYLOAD + 2u];
+    uint8_t end = IOC_HID_SERVICE_META;
+    uint8_t count;
+
+    memset(reply->bytes, 0, IOC_FRAME_SIZE);
+    reply->bytes[IOC_OFF_CLASS] = RSP_HID_SERVICE;
+    reply->bytes[IOC_OFF_SEQ] = request->bytes[IOC_OFF_SEQ];
+
+    /* Mask only leaves all pending sources armed as requested. */
+    if (len == 1u && mask <= IOC_HID_SERVICE_MASK) {
+        hid_notify(mask);
+        reply->bytes[IOC_OFF_PAYLOAD] = mask;
+        reply->bytes[IOC_OFF_LEN] = 1u;
+        return;
+    }
+    if (len != 3u || mask > IOC_HID_SERVICE_MASK || mouse > 1u ||
+        capacity > (mouse ? IOC_HID_SERVICE_BOTH : IOC_HID_SERVICE_KEYS)) {
+        reply->bytes[IOC_OFF_STATUS] = IOC_STATUS_ERROR;
+        return;
+    }
+
+    /* Snapshot only requested data. No later clear on transmit or grant. */
+    if (mouse) {
+        mouse_payload(&reply->bytes[IOC_OFF_PAYLOAD + IOC_HID_SERVICE_META], true);
+        end += IOC_HID_SERVICE_MOUSE;
+    }
+    count = hid_input_queued();
+    if (count > capacity)
+        count = capacity;
+    while (count != 0u) {
+        reply->bytes[IOC_OFF_PAYLOAD + end++] = hid_input_get();
+        count--;
+    }
+
+    /* A source still pending is represented by the returned hint. Leaving
+     * it enabled would obscure arrivals on the other side of /CTSB. */
+    reply->bytes[IOC_OFF_LEN] = end;
+    reply->bytes[IOC_OFF_PAYLOAD] = hid_pending();
+    reply->bytes[IOC_OFF_PAYLOAD + 1u] = hid_input_queued();
+    reply->bytes[IOC_OFF_PAYLOAD + 2u] = hid_input_dropped();
+    hid_notify((uint8_t)(mask & ~reply->bytes[IOC_OFF_PAYLOAD]));
 }
 #endif
 

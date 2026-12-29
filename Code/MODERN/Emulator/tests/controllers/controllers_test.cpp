@@ -243,7 +243,115 @@ void mouse_totals()
 	check(r.u16_at(15) == u16(100 + 400 * 2047), "a take does not clear the totals");
 }
 
-// tuh_hid_umount_cb: the buttons, the decode flag and the pending motion clear;
+// Same command windows and CRC as the machine. Service transfers the
+// remaining causes to the host without draining either unselected source.
+void mouse_notify()
+{
+	mouse_rig m;
+	auto &line = m.t.link.doorbell;
+	auto service = [&m](u8 mask, u8 cap, u8 take) { return m.t.cmd(0x13, { mask, cap, take }); };
+	m.report(0, 4, -1);
+	m.report(0, -4, 1);
+	check(!line, "reset mouse off, opposite reports retained");
+	auto r = m.t.cmd(0x13, { 3 });
+	check(r.cls == 0x93 && r.status == 0 && r.data == bytes{3} && line, "enable sees pending activity");
+	if (!r.answered)
+		return;
+	for (auto const &bad : std::vector<bytes>{{}, {4}, {0,0}, {0,17,0}, {0,14,1}, {0,0,2}, {0,0,0,0}, {8,0,1}})
+	{
+		r = m.t.cmd(0x13, bad);
+		check(r.cls == 0x93 && r.status == 1 && r.data.empty() && line, "bad length/mask/capacity/flag atomic");
+	}
+	check(service(3,0,0).data == bytes{2,0,0} && !line, "classify mouse without taking it");
+	m.report(1, 0, 0);
+	m.report(0, 0, 0);
+	m.report(1, 0, 0);
+	check(!line, "unread mouse cannot wake keyboard waiter repeatedly");
+	u8 const keys[2] = {'a','b'};
+	m.hid().put(keys, 2);
+	check(line, "keyboard behind inhibited mouse");
+	check(service(3,1,0).data == bytes{3,1,0,'a'} && !line, "partial service transfers both pending causes");
+	check(service(3,1,0).data == bytes{2,0,0,'b'} && !line, "keyboard drain preserves mouse");
+	check(service(3,0,1).data == bytes{0,0,0,3,1,1,0,0,0,0,0,0,1} && !line, "press release repress, net zero motion");
+	m.report(1,0,0);
+	check(!line, "unchanged held buttons");
+	m.report(0,0,0);
+	check(line && service(3,0,1).data == bytes{0,0,0,3,0,0,0,0,0,0,0,0,1} && !line, "release without movement");
+	m.report(0,0,0);
+	check(!line, "stationary");
+	m.report(0,0,0,-1);
+	check(line, "wheel alone");
+	m.t.cmd(0x13, {0});
+	check(!line, "disable preserves unread wheel");
+	m.hid().put(keys,2);
+	check(!line, "all disabled");
+	m.t.cmd(0x13, {2});
+	check(line && service(2,0,1).data == bytes{1,2,0,3,0,0,0,0,0,0,255,255,0} && !line, "wheel take transfers key hint");
+	m.t.cmd(0x13, {1});
+	check(line && service(3,16,0).data == bytes{0,0,0,'a','b'} && !line, "re-enable with retained key");
+	m.report(2,7,-8);
+	m.hid().unmount_mouse();
+	check(line && service(3,0,1).data == bytes{0,0,0,0,0,2,7,0,248,255,0,0,2} && !line, "unplug retains motion and releases held button");
+	m.hid().mount_mouse();
+	m.report(0,0,0);
+	check(!line, "stationary after replug");
+	bytes burst(16, 'x');
+	m.hid().put(burst.data(),burst.size());
+	m.report(0,1,0);
+	r = service(3,13,1);
+	check(r.data.size() == 26 && r.data[0] == 1 && r.data[1] == 3 && r.data[6] == 1 &&
+		  std::all_of(r.data.begin()+13,r.data.end(),[](u8 b){ return b=='x'; }) && !line, "maximum combined reply");
+	m.report(0,1,0);
+	check(line, "new arrival after rearm");
+	m.t.core.reset();
+	check(!line, "reset with pending mouse activity");
+	m.hid().mount();
+	m.hid().mount_mouse();
+	m.report(0,1,0);
+	check(!line, "mouse off after reset");
+	m.hid().put(keys,2);
+	check(line && service(3,0,0).data == bytes{3,2,0}, "keyboard on, recovery sees both");
+}
+
+// Separate dispatch from wire encoding to bracket service and reset with a
+// single arrival. No code after the take may clear a newer report.
+void mouse_inflight()
+{
+	mouse_rig m;
+	auto &core = m.t.core;
+	auto &line = m.t.link.doorbell;
+	core_t::frame request{}, reply{};
+	auto begin = [&]() {
+		auto window = packet(0x13, 0x47, {3,0,1}, core_t::REPLY_GRANT);
+		window.resize(36,0xff);
+		core.begin();
+		check(core.decode(window.data(), window.size(), request) && request[2] == 0x80, "granted request decoded");
+		request[2] = 0;
+	};
+	begin();
+	m.report(1,7,0);
+	check(core.dispatch(request,reply) && reply[3] == 13 && reply[10] == 7 && !line, "arrival before dispatch taken");
+	m.report(0,-1,0);
+	u8 wire[core_t::MAX_WIRE];
+	check(core_t::encode(reply,wire) == 22 && wire[13] == 7 && wire[19] == 0 && line, "new arrival while reply pending");
+	m.t.end();
+	auto r = m.t.cmd(0x13,{3,0,1});
+	check(r.data == bytes{0,0,0,3,0,0,255,255,0,0,0,0,1} && !line, "later release and motion belong to next take");
+	begin();
+	m.report(1,5,0);
+	check(core.dispatch(request,reply) && reply[10] == 5, "reply staged before reset");
+	core.reset(); // controller drops the reply and returns to the default mask
+	m.hid().mount();
+	m.hid().mount_mouse();
+	m.report(0,2,0);
+	check(!line, "post-reset movement retained with mouse off");
+	r = m.t.cmd(0x13,{3,0,1});
+	check(r.data == bytes{0,0,0,3,0,0,2,0,0,0,0,0,0}, "recovery sees only the new session");
+	m.report(0,0,1);
+	check(line, "recovery rearmed the new session");
+}
+
+// tuh_hid_umount_cb: the buttons, the decode flag clear but pending motion stays;
 // the totals stay.  A controller reset clears everything.
 void mouse_lifecycle()
 {
@@ -251,7 +359,7 @@ void mouse_lifecycle()
 	m.report(0x01, 30, 40, 2);
 	m.hid().unmount_mouse();
 	mouse_rig::taken t = m.take();
-	check(is(t, 0, 0, 0, 0, 0, 0), "removed: flags 0, no buttons, no pressed, no motion (%s)", show(t).c_str());
+	check(is(t, 0, 0, 1, 30, 40, 2), "removed: absent, motion and press retained (%s)", show(t).c_str());
 	reply_t r = m.t.cmd(0x0d, { 7 });
 	check(r.data[1] == 0 && r.data[14] == 0 && r.u16_at(15) == 30 && r.u16_at(17) == 40, "page 7: no interface, buttons 0, totals kept (%s)", show(r.data).c_str());
 	m.report(0x01, 9, 9);
@@ -580,8 +688,8 @@ void save_registration()
 	unsigned items = 0;
 	hid.save_state([&items] (auto &&...) { items++; });
 	// The 16 keyboard items, 9 device counters, 5 pad arrays, the latch's 2,
-	// the second interface's 4, the mouse's totals and decode 5 and pending 4.
-	check(items == 45, "keyboard, device counters, pad slots, latch, second interface and mouse registered (%u items)", items);
+	// the second interface's 4, the mouse's totals and decode 5 and pending 4, release, activity and mask.
+	check(items == 48, "keyboard, device counters, pad slots, latch, second interface and mouse registered (%u items)", items);
 	latch_t latch;
 	unsigned latch_items = 0;
 	latch.save_state([&latch_items] (auto &&...) { latch_items++; });
@@ -594,6 +702,8 @@ int main()
 {
 	std::vector<test> const tests = {
 		{ "mouse-flags", mouse_flags },
+		{ "mouse-notify", mouse_notify },
+		{ "mouse-inflight", mouse_inflight },
 		{ "mouse-accumulation", mouse_accumulation },
 		{ "mouse-saturation", mouse_saturation },
 		{ "mouse-totals", mouse_totals },

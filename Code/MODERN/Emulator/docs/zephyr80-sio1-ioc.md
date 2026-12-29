@@ -64,7 +64,7 @@ other end, and what the model does.
 | RR0 D0 | receive available | — | FIFO non-empty |
 | RR0 D2 | before every data write | — | buffer empty and no CRC byte pending |
 | RR0 D3, `/DCDB` | COMMAND_READY, waited 8 × 65535 polls | asserted while idle and during a flagged reply offer | the IOC drives it |
-| RR0 D5, `/CTSB` | the HID doorbell (`ioc_status`) | asserted while the HID queue holds bytes | the IOC drives it from the HID module's input queue ([the USB keyboard](zephyr80-keyboard.md)) |
+| RR0 D5, `/CTSB` | the HID doorbell (`ioc_status`) | asserted for enabled pending sources | [keyboard and mouse notification mask](zephyr80-input.md#shared-input-doorbell) |
 | RR0 D3, `/DCDA` | read admission | asserted before the clock gate opens | the IOC drives it: asserted from admission to the end of a transfer to the Z80 |
 | RR0 D5, `/CTSA` | write admission and phase active | held for the transfer | the IOC drives it: asserted from admission until the bytes are clocked |
 | RR0 D4 | — | — | Hunt |

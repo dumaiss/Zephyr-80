@@ -155,6 +155,7 @@ test:
 	@python3 tools/test_fs2_contract.py
 	@python3 tools/test_fs2_names.py
 	@python3 tools/test_coleco_keypad.py
+	@python3 tools/test_hid_service.py
 
 size: $(FIRMWARE_HEX)
 	@ls -lh "$(BUILD_DIR)"

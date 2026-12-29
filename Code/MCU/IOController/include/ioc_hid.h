@@ -125,7 +125,7 @@ typedef struct {
     uint8_t  gamepad_last_len[2];
     uint8_t  gamepad_latch[2];
     /* The HID interface that is neither the keyboard nor an F310 (a dongle's
-     * mouse, say): armed and counted, its reports kept raw, not decoded.
+     * mouse, say): armed and counted, with the latest raw report retained.
      * other_addr 0 means none is mounted. */
     uint8_t  other_addr;
     uint8_t  other_instance;
@@ -339,7 +339,7 @@ uint8_t hid_input_dropped(void);
 
 #if !IOC_DIAGNOSTIC_BUILD
 /* Mouse motion since the last take, for CMD_HID_MOUSE.  Taking clears dx, dy,
- * wheel and pressed.  dx/dy/wheel are two's-complement 16-bit, capped at
+ * wheel, pressed, released and activity.  dx/dy/wheel are two's-complement 16-bit, capped at
  * +/-32767.  Foreground only, like the input queue. */
 /* Same values as IOC_HID_MOUSE_MOUNTED / _DECODED in ioc_frame.h, which carry
  * them on the wire; the headers stay independent, as for
@@ -351,12 +351,19 @@ typedef struct {
     uint8_t  flags;     /* HID_MOUSE_MOUNTED | HID_MOUSE_DECODED */
     uint8_t  buttons;   /* held now */
     uint8_t  pressed;   /* pressed at any point since the last take */
+    uint8_t  released;  /* falling edges, including unplug */
     uint16_t dx;
     uint16_t dy;
     uint16_t wheel;
 } HidMouseRead;
 
 void hid_mouse_take(HidMouseRead *out);
+/** Foreground snapshot independent of the active mask. Bits 0/1 mean
+ * queued keyboard data and unconsumed mouse activity respectively. */
+uint8_t hid_pending(void);
+/** Replace the validated mask and publish the current shared level.
+ * This never consumes input. Called only from serialized command service. */
+void hid_notify(uint8_t mask);
 #endif
 
 #endif /* IOC_HID_H */

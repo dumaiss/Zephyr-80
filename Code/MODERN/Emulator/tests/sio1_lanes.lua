@@ -9,7 +9,7 @@ local mem = H.program
 -- Wire constants (Code/MCU/IOController include/ioc_frame.h).
 local LINK_SYNC, PING = 0x0c, 0x01
 local RSP_LINK_SYNC, RSP_PING, RSP_UNKNOWN = 0x8c, 0x81, 0xfe
-local FW_LEVEL = 76
+local FW_LEVEL = 77
 local POWER_SYNCED = 0x6f -- idle power handshake + IOC_PING_LINK_SYNCED
 
 local function crc16(bytes, first, last)
@@ -172,7 +172,7 @@ H.case_body("exchange", function()
     end
     H.check(calls[2] == calls[1] + 1 and calls[3] == calls[2] + 1 and aborts == 0,
         "service counters %d %d %d, aborts %d", calls[1], calls[2], calls[3], aborts)
-    return string.format("LINK_SYNC with Hunt, then 3 PINGs: echo, level 76, power %02X, calls %d/%d/%d, aborts 0; READY low during service; reply bytes found after an empty RR0 poll %s",
+    return string.format("LINK_SYNC with Hunt, then 3 PINGs: echo, level 77, power %02X, calls %d/%d/%d, aborts 0; READY low during service; reply bytes found after an empty RR0 poll %s",
         POWER_SYNCED, calls[1], calls[2], calls[3], table.concat(paced, " "))
 end)
 
@@ -423,7 +423,7 @@ local function summary(T, found)
 end
 
 -- KonaOS console-serial image: the banner holds for the host sync.
-local BANNER_IOC = "IOC version 76"
+local BANNER_IOC = "IOC version 77"
 
 local function host_sync_from(mark, timeout)
     local next_send = 0
@@ -549,6 +549,16 @@ local EMPTY_SOCKET = {
     [0x20] = { 0x13 }, [0x22] = { 0x13 }, [0x26] = { 0x13 }, [0x27] = { 0x13 }, [0x28] = { 0x13 },
     [0x0d] = { 0x00, function(d) return (#d == 26 or #d == 21) end },
     [0x0e] = { 0x00, function(d) return #d == 2 and d[1] == 0 and d[2] == 0 end },
+    [0x13] = { 0x00, function(d,q)
+        if #q == 1 then return #d == 1 and d[1] == q[1] end
+        if #q ~= 3 or #d ~= (q[3] == 1 and 13 or 3) then return false end
+        for i, v in ipairs(d) do
+            if i == 4 then
+                if v > 1 then return false end -- a silent mounted interface is permitted
+            elseif v ~= 0 then return false end
+        end
+        return true
+    end },
     [0x12] = { 0x00, function(d) for i = 1, 9 do if d[i] ~= 0 then return false end end return #d == 9 end },
 }
 
@@ -564,7 +574,7 @@ local function check_core_replies(T, bulk)
         H.check(a.class == (q.class | 0x80) and a.status == want[1],
             "exchange %d: request %02X answered %02X status %02X, want %02X status %02X", i, q.class, a.class, a.status,
             q.class | 0x80, want[1])
-        if want[2] then H.check(want[2](a.data), "exchange %d (%02X): reply DATA %s", i, q.class, hx(a.data)) end
+        if want[2] then H.check(want[2](a.data,q.data), "exchange %d (%02X): reply DATA %s", i, q.class, hx(a.data)) end
         if q.class == 0x32 then
             generation = generation + 1
             local g = a.data[1] | (a.data[2] << 8) | (a.data[3] << 16) | (a.data[4] << 24)

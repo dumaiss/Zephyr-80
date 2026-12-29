@@ -172,13 +172,20 @@ static void led_refresh(void)
  * function keys are translated explicitly below. */
 static const uint8_t keycode_ascii[128][2] = { HID_KEYCODE_TO_ASCII };
 
-/* Host doorbell: /CTSB on SIO1/B, asserted while this queue holds anything.
- *
- * A LEVEL, never an edge.  The host reads it as RR0 bit 5 on port 33h from
- * CONST -- an IN instead of a 0.6 ms CMD_HID_INPUT round trip -- and only
- * fetches when it is asserted.  Level semantics are what make a missed
- * transition harmless: the host samples the current state rather than counting
- * changes, exactly as /SIO1B_INT does in the other direction.
+#if !IOC_DIAGNOSTIC_BUILD
+/* Mouse activity outlives cancelling motion and repeated held reports. */
+static uint8_t mouse_released;
+static bool mouse_active;
+static uint8_t notify_mask;
+
+uint8_t hid_pending(void)
+{
+    return (uint8_t)((input_count ? 1u : 0u) | (mouse_active ? 2u : 0u));
+}
+#endif
+
+/** Publish the shared active-low level. The host reads SIO1/B RR0
+ * bit 5 after resetting external status. A missed edge is harmless.
  *
  * /CTSB is inert on this channel and cannot disturb External Sync.  The
  * character boundary is owned by the falling /SYNCB edge alone, and the only
@@ -188,13 +195,27 @@ static const uint8_t keycode_ascii[128][2] = { HID_KEYCODE_TO_ASCII };
  * bit into a transmitter gate.
  *
  * Foreground only, like the rest of the queue.  The producer runs in
- * hid_host_task() and the consumer in the CMD_HID_INPUT handler, so no
+ * hid_host_task() and the consumers in the command handlers, so no
  * interrupt discipline is involved.
  */
 static void input_doorbell_update(void)
 {
+#if IOC_DIAGNOSTIC_BUILD
     CTSB_LAT = (input_count != 0u) ? CTSB_ASSERTED : CTSB_IDLE;
+#else
+    /* Keep this a leaf on the TinyUSB callback stack. */
+    CTSB_LAT = ((input_count && (notify_mask & 1u)) ||
+                (mouse_active && (notify_mask & 2u))) ? CTSB_ASSERTED : CTSB_IDLE;
+#endif
 }
+
+#if !IOC_DIAGNOSTIC_BUILD
+void hid_notify(uint8_t mask)
+{
+    notify_mask = mask;
+    input_doorbell_update();
+}
+#endif
 
 static void input_drop(void)
 {
@@ -711,6 +732,14 @@ void hid_host_init(void)
     input_tail               = 0u;
     input_count              = 0u;
     input_drop_count         = 0u;
+#if !IOC_DIAGNOSTIC_BUILD
+    notify_mask = 1u;
+    mouse_active = false;
+    mouse_pressed = mouse_released = mouse_buttons = 0u;
+    mouse_pend_x = mouse_pend_y = mouse_pend_wheel = 0;
+    other_addr = 0u;
+    mouse_decoded = false;
+#endif
     input_doorbell_update();
     caps_lock                = 0u;
     num_lock                 = 1u;   /* keypad numeric at power-on, as before */
@@ -1589,12 +1618,16 @@ void tuh_hid_umount_cb(uint8_t dev_addr, uint8_t instance)
 
     if (dev_addr == other_addr && instance == other_instance) {
         other_addr = 0u;
-        mouse_buttons    = 0u;
-        mouse_decoded    = false;
-        mouse_pend_x     = 0;
-        mouse_pend_y     = 0;
-        mouse_pend_wheel = 0;
-        mouse_pressed    = 0u;
+#if !IOC_DIAGNOSTIC_BUILD
+        /* Report a final release and keep unread motion across replug. */
+        if (mouse_buttons != 0u) {
+            mouse_released |= mouse_buttons;
+            mouse_active = true;
+        }
+        mouse_buttons = 0u;
+        mouse_decoded = false;
+        input_doorbell_update();
+#endif
     }
 
     if (dev_addr == keyboard_addr && instance == keyboard_instance) {
@@ -1630,6 +1663,9 @@ void hid_mouse_take(HidMouseRead *out)
                              (mouse_decoded ? HID_MOUSE_DECODED : 0u));
     out->buttons = mouse_buttons;
     out->pressed = mouse_pressed;
+    out->released = mouse_released;
+    mouse_released = 0u;
+    mouse_active = false;
     out->dx      = (uint16_t)mouse_pend_x;
     out->dy      = (uint16_t)mouse_pend_y;
     out->wheel   = (uint16_t)mouse_pend_wheel;
@@ -1637,6 +1673,7 @@ void hid_mouse_take(HidMouseRead *out)
     mouse_pend_x     = 0;
     mouse_pend_y     = 0;
     mouse_pend_wheel = 0;
+    input_doorbell_update();
 }
 #endif
 
@@ -1835,6 +1872,9 @@ void tuh_hid_report_received_cb(uint8_t dev_addr, uint8_t instance,
                        ((uint16_t)report[4] << 4);
             if (mouse_dy & 0x0800u)
                 mouse_dy |= 0xf000u;
+            if (mouse_dx || mouse_dy || report[5] || report[1] != mouse_buttons)
+                mouse_active = true;
+            mouse_released |= (uint8_t)(mouse_buttons & (uint8_t)~report[1]);
             mouse_pressed |= (uint8_t)(report[1] & (uint8_t)~mouse_buttons);
             mouse_buttons = report[1];
             mouse_decoded = true;
@@ -1858,6 +1898,7 @@ void tuh_hid_report_received_cb(uint8_t dev_addr, uint8_t instance,
             if (mouse_sum > 32767L)  mouse_sum = 32767L;
             if (mouse_sum < -32767L) mouse_sum = -32767L;
             mouse_pend_wheel = (int16_t)mouse_sum;
+            input_doorbell_update();
         }
 #endif
     }

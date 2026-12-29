@@ -92,7 +92,8 @@ local function poke(address, bytes)
 end
 
 -- Port taps: every access to SIO1 with its emulated time and, for control
--- writes, the register the pointer selected.
+-- writes, the register the pointer selected. The bus presents the full
+-- 16-bit port, including A or B in its high byte. SIO1 decodes only A7-A0.
 local EV, recording, ptr = {}, false, { [0] = 0, [1] = 0 }
 local triggers = {}
 
@@ -103,7 +104,8 @@ local function note(e)
     end
 end
 
-H.keep(H.io:install_write_tap(0x30, 0x33, "timing-w", function(offset, data)
+H.keep(H.io:install_write_tap(0, 0xffff, "timing-w", function(offset, data)
+    if (offset & 0xfc) ~= 0x30 then return end
     local ch = (offset >> 1) & 1
     if (offset & 1) == 1 then
         local reg = ptr[ch]
@@ -118,7 +120,8 @@ H.keep(H.io:install_write_tap(0x30, 0x33, "timing-w", function(offset, data)
         note({ t = H.now(), ch = ch, k = "dw", v = data })
     end
 end))
-H.keep(H.io:install_read_tap(0x30, 0x33, "timing-r", function(offset, data)
+H.keep(H.io:install_read_tap(0, 0xffff, "timing-r", function(offset, data)
+    if (offset & 0xfc) ~= 0x30 then return end
     local ch = (offset >> 1) & 1
     if (offset & 1) == 1 then
         ptr[ch] = 0
