@@ -183,7 +183,7 @@ controller layout gives them:
 | Field | Default host input |
 |---|---|
 | mouse X, Y, wheel | the host mouse (relative axes and the scroll wheel; sensitivity 100, wheel one report unit per notch) |
-| mouse left, right, middle | the host's buttons 1, 3, 2 |
+| mouse left, right, middle | the host's left, right and middle button (`MOUSECODE_BUTTON1`, `2`, `3` with SDL) |
 | D-Pad | the hat |
 | Left Stick | the X and Y axes as switches |
 | A, B, X, Y | buttons 1, 2, 3, 4 |
