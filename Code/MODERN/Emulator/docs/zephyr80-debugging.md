@@ -49,7 +49,7 @@ resources are never saved and are rebuilt or refused on load.
 |---|---|---|
 | Z80 | registers, IFFs, halt, suspend (the PSG READY stretch) | stock |
 | SRAM, DAT | the `sram` share (1 MiB), sixteen entries and control register | saved |
-| Flash | the host `-flash` image | not copied: its length and SHA-1 are saved and compared on load; other contents are a fatal error |
+| Flash | the host `-flash` image | contents and command state saved; the length and SHA-1 of the `-flash` image are saved and compared on load, another image is a fatal error |
 | CTC, SIO0, daisy chain, `/INT`, V9958 latch | stock CTC and SIO0, `m_vdp_int`, `m_vdp_config` | saved; the RS232 slot's host pty is not state |
 | SIO1 lanes | registers, FIFOs, pipes, hunt, CRC, RTS/CTS/DCD/sync | saved |
 | IO controller | transport phase, window, reply, bulk buffer, counters, the timer (scheduler), HID epoch, pending report | saved |

@@ -87,13 +87,16 @@ From `Code/MODERN/Emulator/mame`, either image uses the same machine:
 
 `-flash` is required. The image must contain 1–524288 bytes, loaded without
 CRC/SHA1 pinning. Short images have an FFh tail; empty, oversized or unreadable
-images fail explicitly. All CPU writes go to SRAM: flash is read-only and
-MAME never writes the input file. The image manager/Lua `image:load()` replaces
+images fail explicitly. The flash can be
+erased and written with the commands of the SST39SF040, in mapped mode only.
+Changes last until MAME ends, also over a reset of the machine, and MAME never
+writes the input file. The image manager/Lua `image:load()` replaces
 flash contents immediately and clears the entire previous image, retaining
 SRAM and the current latch. **Reset the machine after replacing media to boot
 it** (`manager.machine:soft_reset()` in Lua); reset selects latch 00h.
-Unloading or a failed replacement leaves erased flash. A save state holds SRAM
-and the latch, and only the flash contents' identity: restore it with the same
+Unloading or a failed replacement leaves erased flash. A save state holds SRAM,
+the latch and the flash contents, and the identity of the image they began
+with: restore it with the same
 `-flash` image ([save states](zephyr80-debugging.md#save-states)).
 
 A bounded headless run uses:

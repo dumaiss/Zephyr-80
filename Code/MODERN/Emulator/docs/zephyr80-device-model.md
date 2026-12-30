@@ -15,7 +15,7 @@ right and the emulator is wrong.
 |---|---|---|---|
 | CPU | stock `Z80` at 10 MHz | `zephyr80.cpp` | this page |
 | Memory mapper (`zephyr80`) | 74LS612 DAT: 16 entries, system/working contexts and pass mode | `zephyr80_dat.h`, `zephyr80.cpp` | [Zephyr-80](zephyr80-memory.md) |
-| Flash | `-flash` image device, read-only, up to 512 KiB | `zephyr80_flash.*` | [build and run](build-and-run.md#images-and-operation) |
+| Flash | SST39SF040 behind a `-flash` image, up to 512 KiB; changes stay in memory | `zephyr80_flash.*` | [build and run](build-and-run.md#images-and-operation) |
 | SRAM | 1 MiB, the `sram` share | `zephyr80.cpp` | [debugging](zephyr80-debugging.md#physical-memory) |
 | CTC, SIO0 | stock `Z80CTC`, `Z80SIO`; RS232 slots on SIO0/B | `zephyr80.cpp` | [build and run](build-and-run.md#clocks-and-interrupts) |
 | `/INT`, `/NMI`, daisy chain | composed in the machine; stock acknowledge | `zephyr80.cpp`, `z80daisy.cpp` | [build and run](build-and-run.md#clocks-and-interrupts) |
@@ -56,7 +56,7 @@ Question numbers refer to the owner question list (`ZephyrOS/work/MAME-OWNER-QUE
 | `/WAIT` states (the LunchCrema WAIT generator, the V9958's own `/WAIT`) | not modelled | by design: they fix board timing margins; the CPU is never held by a VDP access (question 17). The PSG READY stretch is modelled (below) |
 | `LD A,I` / `LD A,R` IFF2 after an interrupt (the Z84C0020 erratum) | not modelled | board only: MAME's core returns IFF2; guests that repeat every IFF read are checked on the board |
 | memory mapper | architecture, not a part | KonaOS architecture 2.7 tables (translation, ports `00h`–`0Fh` with A15, control at `800Fh`, pass mode); no PLD, pin or timing is frozen. 3840 translations and 1804 port writes checked against a fixture written from the tables; real Z80 `OUT`/`OUTI`/`OTIR` drive the guest probe ([Zephyr-80](zephyr80-memory.md)). Not modelled: LS612 timing, mapper readback |
-| Flash | copied (capacity, decode) | any image of 1–524288 bytes, FFh padding; programming commands and timing not modelled |
+| Flash | copied (capacity, decode) | any image of 1–524288 bytes, FFh padding; byte program, sector and chip erase, software ID, status bits and maximum times; the host image is never written |
 | CTC channel order and trigger clocks | copied | IO board netlist: channel = A0·2 + A1; 1.8432 / 3.6864 / 7.3728 / 7.3728 MHz from the 14.7456 MHz 74HC4040 chain. Trigger edge polarity and divider phase not modelled |
 | CTC and SIO0 registers | stock | MAME `z80ctc`, `z80sio`; SIO0/B 115200 from `CLK_1M8432`, SIO0/A on TO0 |
 | Daisy order, `/INT` wired-OR, V9958 to `/INT` or `/NMI` | copied | IO board, CPU board and LunchCrema netlists; acknowledge stops at the first device in service (`z80daisy.cpp`); propagation delays not modelled |
@@ -87,7 +87,7 @@ Question numbers refer to the owner question list (`ZephyrOS/work/MAME-OWNER-QUE
 | PSG level against the DAC span | provisional | taken as equal (question 12) |
 | AD7801 reset code | provisional | cleared to code 00h by `/RESET` (question 10) |
 | Analogue stage (filters, op-amp headroom, AC coupling of the PSGs, stereo, output amplifier) | not modelled | board only; mono output |
-| Save states | emulator | every device's state; the flash and card media by identity (questions 18, 19) |
+| Save states | emulator | every device's state; the flash with its contents and the identity of its image, card media by identity (questions 18, 19) |
 
 ## Board-only checks
 

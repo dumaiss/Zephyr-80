@@ -30,15 +30,24 @@ PAGE = 0x10000
 KMOD_ROLE_MAPPED = 5
 FONT_BYTES = 2048
 ZSDOS_FONT_FLASH = 7 * PAGE + 0x8000
-DAT_ROMFS_FLASH = 0x08 * 0x2000
 
 
 class FontError(Exception):
     pass
 
 
+def _romfs_flash(image):
+    """The store is at page 17h of an image, which starts at flash page 0 or,
+    behind the boot loader, at 1. Images without a header have it at 08h."""
+    for first in (0, 1):
+        if image[first * 0x2000 + 0xE0:first * 0x2000 + 0xE6] == b"KonaOS":
+            return (first + 0x17) * 0x2000
+    return 0x08 * 0x2000
+
+
 def _romfs_read(image, logical, length):
-    return bytes(image[DAT_ROMFS_FLASH + logical:DAT_ROMFS_FLASH + logical + length])
+    start = _romfs_flash(image) + logical
+    return bytes(image[start:start + length])
 
 
 def konaos_font(image, _romfs_read=_romfs_read):
