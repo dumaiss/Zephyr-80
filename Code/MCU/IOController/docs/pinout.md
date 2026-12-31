@@ -127,7 +127,7 @@ The header numbering runs opposite to the port bit numbering: `GPIO0` is RD7 and
 | 38 | RF2 | `RESET` | Output | Low | `HOST_RESET_LAT` | System reset to Z80 and bus. |
 | 39 | RF3 | `RESET_HIGH` | Output | High | `HOST_RESET_HIGH_LAT` | Complementary reset signal. |
 | 12 | RF4 | `/NMI_RQ` | Input | Low | `NMI_RQ_PORT` | Manual NMI pushbutton request; currently unused. |
-| 13 | RF5 | `/NMI` | Input | Low | `HOST_NMI_LAT` | Shared Z80 NMI signal; deliberately high-impedance so the PIC cannot fight another driver. |
+| 13 | RF5 | `/NMI` | Input, or open-drain output | Low | `HOST_NMI_LAT` | Shared Z80 NMI signal. High impedance after reset, so the PIC cannot fight another driver. `CMD_RT_CLOCK` makes it an open-drain output of PWM1 (low pulses only) and returns it to high impedance when stopped. |
 | 14 | RF6 | `PWR_OFF` | **Floating** | High | `PWR_OFF_LAT` | Left high-Z: the PMU side is not finished and driving this pin at all stops the machine from starting. When claimed, it is a **LEVEL** signal to the PMU, not a pulse — once asserted the PMU cuts the rails and keeps them cut. |
 | 15 | RF7 | `SHUTDOWN_RQ` | Input | High | `SHUTDOWN_RQ_PORT` | Incoming shutdown request. Unused by the current firmware; left as an input. |
 
@@ -149,22 +149,22 @@ pin never glitches through the asserted level on the way to being an output.
 ## External Sync Transaction
 
 ```text
-Z80 BIOS asserts /SIO1B_INT low
-PIC sees the falling edge
+Host asserts /SIO1B_INT low
+PIC sees the low level
 PIC asserts /SIOB_CS low to take the shared bus
-PIC drives /SYNCB low and clocks the request from TXDB
-PIC releases /SYNCB and /SIOB_CS, dispatches the 32-byte request frame
-PIC re-asserts /SIOB_CS and sends a 32-byte reply on SIO_MOSI
+PIC clocks the request from TXDB (/SYNCB falls once, on the first transfer, and stays low)
+Host releases /SIO1B_INT
+PIC releases /SIOB_CS and dispatches the request
+PIC re-asserts /SIOB_CS and sends the reply packet on SIO_MOSI
 PIC clocks one trailing idle byte so the SIO exposes the last reply byte
 PIC releases /SIOB_CS
-Z80 BIOS deasserts /SIO1B_INT
 ```
 
 ## Controller Latch Bring-Up
 
 The cascaded 74AHC595 pair (2 x 8 bits) is driven over SPI1 on the port C bus.
 At boot both standard-controller bytes are written as the active-low idle value
-`FFh`.  USB F310 reports update a byte only when its decoded state changes.  The
+`7Fh`.  USB F310 reports update a byte only when its decoded state changes.  The
 periodic diagnostic is disabled by default (`CONTROLLER_LATCH_COUNTER_TEST=0`),
 so it produces no additional idle SCK/MOSI traffic.
 

@@ -1,5 +1,9 @@
 # FAT-Backed BDOS Bring-Up — Lessons Learned
 
+> **History.** This document is about the earlier machine: CP/M, the memory latch
+> and 512 KiB of SRAM. The system is now KonaOS on the Mk2 board; see the
+> [README](README.md).
+
 > **Status:** Initial version capturing the lessons visible from one bring-up/debugging session.  
 > This document is intentionally expected to grow as other development sessions add their own observations.
 

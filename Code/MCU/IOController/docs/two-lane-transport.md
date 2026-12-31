@@ -2,10 +2,13 @@
 
 ## Status
 
-This document describes the implemented transport paired by:
+This document describes the link between the Z80 and the I/O Controller as
+implemented in the controller firmware and in the `ioc` driver of KonaOS. It
+applies to firmware level 77. "Host" means the Z80 side.
 
-- controller firmware level `17h` (`IOC_FW_LEVEL = 23`); and
-- BIOS transport level `07h` (`ZBIOS_XPORT_LEVEL = 7`).
+The bulk lane currently runs without its CRC: the sender puts zeros in the two
+CRC bytes and the receiver ignores them (`IOC_BULK_CRC_BYPASS`). Framing and
+metadata are still checked. The command lane always checks its CRC.
 
 SIO1/B is the Command lane and SIO1/A is the Bulk lane. Both use the same
 packet envelope, CRC, sequence semantics, packet-marker scan, and persistent
@@ -15,12 +18,11 @@ differ.
 | Property | Command lane | Bulk lane |
 |---|---:|---:|
 | SIO channel | SIO1/B | SIO1/A |
-| BIOS data/control ports | `32h` / `33h` | `30h` / `31h` |
+| Host data/control ports | `32h` / `33h` | `30h` / `31h` |
 | Packet format | common | common |
 | Maximum DATA | 26 bytes | 512 bytes |
 | External Sync | persistent | persistent |
 | Auto Enables | off | off |
-| Normal caller API | `IOCALL` mailbox | `IOCBULK` / `IOCBULKW` DATA buffer |
 
 The two lanes share the MCU SPI2 clock/data pins and cannot operate
 concurrently. One logical operation owns the controller transport through its
@@ -51,9 +53,9 @@ of the following:
 A coincidental `A5 5A` inside DATA is therefore harmless. It cannot be accepted
 unless the length, metadata, and CRC also form a valid candidate.
 
-### BIOS compatibility mailbox
+### Command frame
 
-Command callers retain the existing 32-byte API:
+Inside the firmware a command has a fixed 32-byte form:
 
 ```text
 0       TYPE
@@ -64,9 +66,7 @@ Command callers retain the existing 32-byte API:
 30..31  reserved
 ```
 
-`IOCALL` stamps SEQ, builds the wire header and CRC, receives and validates the
-reply packet, then maps it back to the mailbox. The mailbox is not sent as a
-raw 32-byte wire object, and bytes 30/31 do not contain the wire CRC.
+It is not sent like this. The transport maps it to the packet above.
 
 Bulk callers pass DATA only. `IOCBULK` and `IOCBULKW` own the marker, header,
 metadata binding, CRC, SIO programming, RTS, and admission signals.
@@ -85,7 +85,7 @@ The implementation therefore enforces four invariants on each lane:
 1. `/SYNC` starts high, falls once inside a disposable hand-clocked byte, and
    remains low;
 2. the two setup clocks and hand-clocked establishing byte run only once;
-3. the BIOS issues Enter Hunt only before the first verified receive; and
+3. the host issues Enter Hunt only before the first verified receive; and
 4. the receiver remains enabled after establishment.
 
 Clocking may stop between packets. Once established, every selected window must
@@ -111,7 +111,7 @@ This is required for persistent alignment. With SPI idling low, releasing each
 74AHCT125 clock gate changed the SIO clock from driven low to pulled high. The
 SIO counted one extra rising edge at each of the two gate releases in a command
 transaction, causing the historical two-bit drift and one successful PING in
-four. See [ping-two-bit-drift-root-cause.md](ping-two-bit-drift-root-cause.md).
+four. See [ping-two-bit-drift-root-cause.md](archives/ping-two-bit-drift-root-cause.md).
 
 ## Command transaction
 
@@ -143,24 +143,24 @@ Command lane.  SIO1/A carries only the framed bulk packet for the admitted
 phase.  The host does not send an SD command over SIO1/A and wait for its reply
 on that same lane.
 
-READY provides the TYPE/SEQ context that the BIOS binds to the bulk packet.
+READY provides the TYPE/SEQ context that the host binds to the bulk packet.
 The Bulk lane is not an unframed pipe.
 
 For MCU-to-Z80 traffic:
 
-1. `IOCBULK` keeps RX enabled, drains at most the three-byte FIFO, and asserts
+1. the host keeps RX enabled, drains at most the three-byte FIFO, and asserts
    `/RTSA`;
 2. the MCU observes `/RTSA`, asserts `/DCDA`, waits 100 us, then opens the clock
    gate;
-3. the BIOS polls `/DCDA`, scans `A5 5A`, checks metadata, receives DATA and
+3. the host polls `/DCDA`, scans `A5 5A`, checks metadata, receives DATA and
    CRC, and releases RTS.
 
 For Z80-to-MCU traffic:
 
-1. `IOCBULKW` preloads a disposable lead-in byte before asserting RTS;
+1. the host preloads a disposable lead-in byte before asserting RTS;
 2. the MCU observes RTS, asserts `/CTSA`, waits 100 us, then opens the clock
    gate;
-3. the BIOS polls `/CTSA` and streams the common packet;
+3. the host polls `/CTSA` and streams the common packet;
 4. the MCU bit-scans for `A5 5A`, validates the complete packet, commits DATA,
    then releases `/CTSA`.
 
@@ -177,14 +177,14 @@ always query DONE because receiving DATA does not prove the SD commit succeeded.
 ## Future optimization: SIO `/WAIT` block transfer
 
 The board connects the `W/~RDYA` and `W/~RDYB` outputs of both SIO chips to the
-CPU `/WAIT` net.  The current BIOS deliberately leaves the SIO Wait/Ready
+CPU `/WAIT` net.  KonaOS deliberately leaves the SIO Wait/Ready
 function disabled and polls RR0 before each payload byte.  On the successful
 receive path that loop costs about 56 T-states per byte at 10 MHz.
 
 The SIO supports a CPU block-transfer mode that can replace the RR0 loop:
 
 - configure WR1 for **Wait**, never Ready;
-- select receive-Wait for `IOCBULK` and transmit-Wait for `IOCBULKW`;
+- select receive-Wait or transmit-Wait for the direction of the block;
 - execute `INIR` or `OTIR`; and
 - let the SIO stretch each data-port I/O cycle until its receive or transmit
   buffer is ready.
@@ -208,7 +208,7 @@ There are two non-negotiable constraints:
 Treat this as a transport optimization, not an SD optimization.  Prove it first
 in a standalone Bulk diagnostic at the existing clock and pacing, then test
 removing the payload gap and raising the clock in separate steps.  Do not change
-the BIOS path until receive-Wait and transmit-Wait have each passed packet CRC,
+the host driver until receive-Wait and transmit-Wait have each passed packet CRC,
 persistent-sync, interrupt-load and failure-recovery testing.
 
 ## The SIO receive pipeline
@@ -229,7 +229,7 @@ Consequences:
 This explains the historical SDREC buffer `FF 00 01 02 ...`: the bytes were
 character-aligned, but an old raw-bulk reader accepted the promoted pipeline
 byte as payload byte zero and lost the final DATA byte. See
-[bulk-persistent-sync-pipeline-root-cause.md](bulk-persistent-sync-pipeline-root-cause.md).
+[bulk-persistent-sync-pipeline-root-cause.md](archives/bulk-persistent-sync-pipeline-root-cause.md).
 
 ## Recovery
 
@@ -247,10 +247,10 @@ The implementation follows the proposal's single-protocol and persistent-sync
 design, with these compatibility choices:
 
 - STATUS is an explicit fixed header byte;
-- command DATA is limited to 26 bytes by the existing mailbox API;
+- command DATA is limited to 26 bytes by the 32-byte command frame;
 - bulk DATA remains 512 bytes so one SD sector needs one packet;
 - CRC is currently software-computed rather than using the SIO/PIC CRC engines;
-- READY/BULK/DONE is retained for the existing BIOS and storage lifecycle; and
+- READY/BULK/DONE is retained for the existing storage lifecycle; and
 - host-to-MCU receive still performs bounded bit-phase search because the MCU
   supplies clocks but cannot assume the Z80 transmitter's starting phase.
 
@@ -262,35 +262,16 @@ That worked on channel B but channel A's earlier measured `/SYNC` drop did not
 deliver a reliable `A5h`, so the host saw no `A5 5A` pair and returned transport
 error `02`. The disposable-byte design removes that channel-specific coupling.
 
-## Diagnostic contract
+## Diagnostics
 
-Normal diagnostics must use BIOS transport entry points and must not program
-SIO1/A or SIO1/B directly.
-
-| Tool | Path exercised | Persistent-sync safe |
-|---|---|---|
-| `PING.COM` | Command packet, version/edge diagnostics | yes |
-| `HIDSTAT.COM` | Active read-only MAX3421E revision bursts at three SPI rates | yes |
-| `BULK.COM` | READY plus `IOCBULK`, ramp and CRC | yes |
-| `SDREAD.COM` | Command-only SD read | yes |
-| `SDBLK.COM` | 512-byte bulk read | yes |
-| `SDWRT.COM` | 512-byte bulk write plus DONE | yes, destructive to block 0 |
-| `SDREC.COM` | 128-byte cached record read/write/flush | yes, destructive test records |
-| `SDSOAK.COM` | repeated bulk write/read/verify | yes, destructive test LBAs |
-| `SDBENCH.COM` | timed raw CMD17/CMD24 read/write flood at LBA `00100000h` | yes, destructive to that LBA |
-| `SDFMT.COM` | record writes plus flush | yes, destructive directory format |
-| `RESET.COM` | command request followed by reset | terminal by design |
-| `RTSPROBE.COM` | direct WR5 electrical probe | **no; cold boot afterward** |
-
-`PING`, `SDREC`, `SDSOAK`, `SDBENCH`, and `SDFMT` reject mismatched
-BIOS/controller protocol levels. `RTSPROBE` is intentionally outside the
-protocol and may invalidate the SIO state.
+Programs use the KonaOS drivers and must not program SIO1/A or SIO1/B
+themselves: a wrong setting loses the synchronisation of the lane.
 
 ## Source map
 
 - MCU packet constants: `include/ioc_frame.h`
 - MCU Command transport: `src/external_sync.c`
 - MCU Bulk transport: `src/bulk_channel.c`
-- BIOS constants and SIO values: `src/cbios_defs.inc`
-- BIOS common packet and Bulk routines: `src/cbios_ioc_command.asm`
-- BIOS command mailbox entry: `src/cbios_iocall.asm`
+- host driver: `drivers/ioc` in the
+  [KonaOS repository](https://github.com/dumaiss/KonaOS/tree/zephyr-mk2/drivers/ioc)
+- host constants and SIO values: `platform/zephyr80/public/hardware.h` there

@@ -41,8 +41,8 @@ At boot the firmware asserts the host reset pair for 100 ms:
 - `RF2` / `RESET` is driven low, then released high.
 - `RF3` / `RESET_HIGH` is driven high, then released low.
 
-After boot, the main loop polls `/SIO1B_INT` on `RF0`. A falling edge starts
-one External Sync command transaction:
+After boot, the main loop polls `/SIO1B_INT` on `RF0`. While it is low, a
+command is waiting, and one External Sync command transaction starts:
 
 ```text
 select:  PIC RA4 /SIOB_CS puts SIO1/B on the SIO bus
@@ -58,19 +58,20 @@ while establishing that lane's persistent `/SYNC` boundary; the complete
 bit-banged and why.
 
 Throughput is set by `EXTSYNC_TARGET_BYTE_US` in `include/external_sync.h`,
-currently 16 us (500 kbit/s). That is paced against the Z80 BIOS receive loop,
+currently 16 us (500 kbit/s). That is paced against the receive loop of the host,
 not against the SPI clock — see the header for the T-state budget.
 
 See [docs/pinout.md](docs/pinout.md) for the full pin map.
 
 Both lanes use `A5 5A LEN TYPE SEQ STATUS DATA CRC` packets. The 32-byte
-`IocFrame` is only the command-side compatibility mailbox. Active commands are:
+`IocFrame` is the firmware's internal form of a command. The transport maps it
+to variable-length packets with CRC.
 
-- `CMD_PING`: return `RSP_PING` with the sequence, status, length, and payload
-  echoed.
-- `CMD_RESET`: assert `RESET` / `RESET_HIGH`, then reset the PIC.
-
-The transport maps command mailboxes to variable-length CRC-protected packets.
+The firmware level is 77 (`IOC_FW_LEVEL`), 76 in diagnostic builds. PING
+returns it. The commands cover the link, card blocks, files (FS2, used by
+KonaOS), keyboard and mouse, and the real-time clock interrupt. They are listed
+in [Z80 Peripherals Controller](../../../Z80%20Peripherals%20Controller.md#commands)
+and defined in [include/ioc_frame.h](include/ioc_frame.h).
 
 ## Two-Lane Transport
 
@@ -102,9 +103,7 @@ marginal; see the **BELT AND SUSPENDERS** block at the top of
 [include/sd_card.h](include/sd_card.h) for what each one costs and the order in
 which to relax them.
 
-`ioc_sd_read.asm` in the HelloWorld project exercises it; `ioc_sdblk.asm`
-exercises the full-sector bulk path and `ioc_bulk.asm` tests the bulk lane on
-its own with a ramp.
+On the host, `SDBench` in the KonaOS user software measures the card.
 
 ## USB HID Bring-Up
 
@@ -122,11 +121,10 @@ Coleco controller bytes.  F310 interrupt-IN requests are paced at 10 ms in the
 application because TinyUSB's MAX3421E scheduler does not yet enforce endpoint
 `bInterval`.  Passive `CMD_HID_STATUS` page 6 reads TinyUSB's live non-hub
 device table and exposes USB/F310 enumeration, report-arm, report-count and
-decoded-latch state to `PADSTAT.COM` in a normal build.  Boot-keyboard press transitions are translated
+decoded-latch state to `PadStat` of KonaOS in a normal build.  Boot-keyboard press transitions are translated
 inside the HID module to ASCII/control bytes and VT100 key sequences, then held
-in a 128-byte queue.  The nonblocking `CMD_HID_INPUT` dequeues up to 24 bytes;
-`HIDKEY.COM` exercises that path directly without changing BIOS `CONST` or
-`CONIN`.  See the bring-up log for the command layout and current limitations.
+in a 128-byte queue.  The nonblocking `CMD_HID_INPUT` dequeues up to 24 bytes.
+KonaOS fetches keys and mouse together with `CMD_HID_SERVICE`.
 
 **Nothing can be read from the MAX3421E until `PINCTL.FDUPSPI` is set.**  The
 part powers up in half-duplex SPI, where it tri-states MISO and drives read data
@@ -134,7 +132,7 @@ back out of its own MOSI pin — which this board cannot receive, because MOSI
 reaches it through a one-way CD74HC4050.  The first access must therefore be a
 blind PINCTL *write*; writes work in both modes.  `RES` is strapped high, so
 that setting survives every PIC reset and only a 3V3 power cycle undoes it.
-See [docs/max3421-bring-up-debug.md](docs/max3421-bring-up-debug.md) for the
+See [docs/archives/max3421-bring-up-debug.md](docs/archives/max3421-bring-up-debug.md) for the
 full root-cause trail, what has been ruled out, and the bisection guide.
 
 ## Controller Latch Bring-Up
@@ -173,7 +171,7 @@ over.
 The number row and the numeric keypad both give `0`-`9`. `Shift+8` and
 `Shift+3` give `*` and `#`, which is just typing the character; keypad `*` is an
 alias for `*`. The mapping drives controller port 0 and does **not** consume the
-keystroke, so digits still reach the CP/M console while CP/M is running.
+keystroke, so digits still reach the console of the running system.
 
 A keypad code held from the keyboard overrides the direction nibble of every
 gamepad report until it is released, matching the existing substitute

@@ -1,5 +1,9 @@
 # Zephyr-80: Lessons Learned
 
+> **History.** This document is about the earlier machine: CP/M, the memory latch
+> and 512 KiB of SRAM. The system is now KonaOS on the Mk2 board; see the
+> [README](README.md).
+
 Consolidated from the bring-up records in `Code/MCU/IOController/docs/` and
 `Code/HOST/CPM2.2/docs/` — roughly 11,500 lines of planning, root-cause reports
 and debug logs, reduced to what is worth carrying forward.
