@@ -121,6 +121,10 @@ report-descriptor fields preserved across nested endpoint-open calls; the
 open-coded binding path where nested inline helpers were miscompiled; the valid
 boot-report packet-size fallback.
 
+Only a keyboard is sent SET_PROTOCOL(boot). The mouse decoder in `src/ioc_hid.c`
+needs the report protocol. Before level 78 a lost pointer hid every interface's
+protocol byte, so nothing was switched and a mouse looked like an unknown device.
+
 ### `portable/analog/max3421/hcd_max3421.c`
 Byte-offset descriptor decoding and XC8-compatible structure definitions that
 avoid unsupported bit-field bases and miscompiled inline helpers.

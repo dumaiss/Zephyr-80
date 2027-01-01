@@ -1106,13 +1106,12 @@ void tuh_hid_mount_cb(uint8_t dev_addr, uint8_t instance,
      *
      * The protocol byte is still recorded above, so what the device actually
      * claims stays visible rather than being assumed. */
-    if (hid_mount_proto == HID_ITF_PROTOCOL_MOUSE)
-        return;   /* a mouse's 8 bytes are not a keyboard report */
-
     /* One keyboard slot, first come first served: a dongle's second interface
-     * (its mouse) must not take it from the keyboard beside it.  It is armed
-     * and its reports kept raw for HID_STATUS page 7. */
-    if (keyboard_addr != 0u) {
+     * (its mouse) must not take it from the keyboard beside it, and a declared
+     * mouse never takes it, whichever comes first.  Up to level 77 the protocol
+     * byte of a mouse was lost in hidh_open(), so every mouse came through the
+     * second condition. */
+    if (hid_mount_proto == HID_ITF_PROTOCOL_MOUSE || keyboard_addr != 0u) {
         other_addr      = dev_addr;
         other_instance  = instance;
         other_reports   = 0u;
