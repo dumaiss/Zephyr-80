@@ -45,11 +45,20 @@ check src/class/hid/hid_host.c xc8_saved_hid_next_desc  "next descriptor pointer
 check src/common/tusb_fifo.h   "defined(__XC8)"        "FIFO bit-fields replaced: XC8 rejects >8-bit bit-field bases"
 check src/tusb.c               "defined(__XC8)"        "weak tusb_time_delay_ms_api compiled out; the port supplies it"
 
+# A RAM buffer read through (const X *)(uintptr_t) is read from flash by XC8.
+# It works while flash is empty at that address, and breaks as the image grows.
+# tools/check_flash_reads.py looks for the same thing in the machine code.
+if grep -nE "\*\(\(const [A-Za-z_0-9]+ ?\*\) ?\(uintptr_t\)" "$TUSB"/src/host/*.c \
+        "$TUSB"/src/class/hid/hid_host.c "$TUSB"/src/portable/analog/max3421/*.c >&2; then
+    echo "  WRONG: RAM read through a const pointer made from an integer (see above)" >&2
+    fail=1
+fi
+
 if [ "$fail" -ne 0 ]; then
-    echo "check_xc8_patches: ERROR - XC8 correctness patches are missing." >&2
+    echo "check_xc8_patches: ERROR - XC8 correctness patches are missing or undone." >&2
     echo "  A refresh that drops these still BUILDS; it fails on hardware," >&2
     echo "  intermittently, during enumeration.  See docs/XC8-PATCHES.md." >&2
     exit 1
 fi
 
-echo "check_xc8_patches: OK (10 correctness workarounds present)"
+echo "check_xc8_patches: OK (11 correctness workarounds present)"

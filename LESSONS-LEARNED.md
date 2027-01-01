@@ -325,6 +325,48 @@ caller-supplied byte array fixed it.
 Constructs that merely ask something unusual of the compiler are unsafe here
 even when unreachable.
 
+### A RAM address cast through an integer is read from flash
+
+**Expect this one again.** Found on the new board on 2027-01-01.
+
+```c
+x = *((const X *) (uintptr_t) buffer);   /* XC8 reads FLASH at buffer's RAM address */
+x = *((X *) buffer);                     /* reads RAM */
+```
+
+RAM and flash use the same address numbers on the PIC18. The detour through an
+integer makes XC8 forget that `buffer` is RAM, and `const` makes it choose
+flash. It gives no warning. Two such lines in TinyUSB's `hub.c` read the USB
+hub's answers.
+
+**Why it hid for months.** Empty flash reads FFh, which meant "connected,
+everything changed", and that was good enough. IOC level 77 was the first image
+large enough to put code at that address. The keyboard, mouse and Ctrl+Alt+Esc
+died, although the faulty lines had not changed.
+
+**How to recognise it:**
+
+- Something breaks when *unrelated* code is added, or only in some layouts.
+- It works after a chip erase and fails without one, with the same file.
+- Two images with the same instructions and the same variables behave differently.
+
+**How it was found**, in the order that would have been quickest:
+
+1. Run `tools/check_flash_reads.py` on `build/io_controller.s`. The build now
+   does this and refuses such an image.
+2. Read the chip back with `ipecmd` and compare it with `tools/compare_chip.py`.
+   That settles whether the chip holds what you flashed.
+3. Build images that differ in one thing only. `-mreserve=rom@START:END` moves
+   code without changing it. If that alone breaks the firmware, something depends
+   on an address.
+4. In the `.s` file, look at every function with `tblrd` and ask whether it should
+   read flash at all. Then compare the address with the RAM variables in the `.sym`
+   file.
+
+**Traps on the way:** a bad flash cell was the obvious guess and wrong, because the
+broken address held unrelated code in one of the failing images. And always erase
+the whole chip before a test flash, or old code makes the results contradict.
+
 ### Bisecting a fault in code that never runs
 
 The technique that eventually worked, and is worth reusing:

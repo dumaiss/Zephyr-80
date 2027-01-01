@@ -106,6 +106,15 @@ correctly — *the refusal stays even though its counter can go*.
 Endpoint address and device address preserved across `tuh_edpt_open()` before
 the retained hub object is updated.
 
+The hub's answers are read through a plain pointer. Upstream writes
+`*((const X *) (uintptr_t) xfer->buffer)`, and XC8 reads that from **flash** at
+the buffer's RAM address (0DF2h here). Empty flash reads FFh, "connected,
+everything changed", which worked by luck through level 76. Level 77 was the
+first image with code at that address: no keyboard, no mouse, no Ctrl+Alt+Esc.
+Found 2027-01-01 by reading the chip back and comparing good and bad images.
+`tools/check_xc8_patches.sh` refuses the cast, and `tools/check_flash_reads.py`
+refuses the resulting table read anywhere in the firmware.
+
 ### `class/hid/hid_host.c`
 HID object pointer, endpoint descriptor fields, next descriptor and
 report-descriptor fields preserved across nested endpoint-open calls; the

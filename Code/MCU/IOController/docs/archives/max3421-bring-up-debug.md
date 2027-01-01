@@ -3878,3 +3878,35 @@ lane itself. Doing it safely means poking BIOS internals whose symbols are
 truncated to eight characters in `firmware.sym`, where `ioc_bulk_synced` is
 indistinguishable from `ioc_bulk_ptr`/`_len`/`_crc`. Not worth the risk for a
 diagnostic.
+
+## 2027-01-01 — Level 77 kills USB on the new board: hub status read from flash
+
+**Symptom.** Level 76 works. With 77 there is no keyboard, no mouse and no
+Ctrl+Alt+Esc; files work. `usbstat`: controller ready, revision 13, no device.
+
+**Cause.** `port_get_status_complete()` and `process_new_status()` in TinyUSB's
+`host/hub.c` copied the hub's answer with
+`*((const X *) (uintptr_t) xfer->buffer)`. XC8 compiled that into `tblrd` with
+`TBLPTRU = 80h`: a read of flash at the buffer's RAM address, 0DF2h-0DF5h.
+
+| Image | Flash at 0DF2h | Read as |
+|---|---|---|
+| 76, test images A-C, F after an erase | empty, FFh | connected, every change bit set: works by luck |
+| 77, D | `25 6E 25 50` | connected, but never "reset finished" |
+| E | `06 01 25 59` | nothing connected |
+
+It was there from the first hub support on. The port status was never real: every
+device behind the hub counted as high speed, and an unplugged one as connected.
+
+**What was ruled out on the way.** The 77 source changes, the RAM layout, the HID_SERVICE
+command and its use by KonaOS, the startup code (MPLAB simulator, RAM filled with
+A5h first), the linker, and the flashing (chip read back, identical).
+
+**Fix.** A plain pointer, `*((X *) xfer->buffer)`. On the board: dongle found at full
+speed, keyboard and mouse reports, reset combination, unplug and replug.
+
+**Still open.** A static check also found 18 places in the USB code where a called
+function may overwrite a local still in use, the older overlay fault. They did not
+cause this one.
+
+See `LESSONS-LEARNED.md` section 3 for how to recognise and find it.

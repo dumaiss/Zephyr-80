@@ -150,6 +150,7 @@ $(FLAGS_STAMP): force | $(BUILD_DIR)
 
 $(FIRMWARE_HEX): $(FIRMWARE_SRCS) $(FLAGS_STAMP) | $(BUILD_DIR)
 	$(XC8) $(XC8FLAGS) $(PROFILE_DEFS) $(FATFS_DEFS) $(DEFS) $(FIRMWARE_SRCS) -o $(BUILD_DIR)/$(TARGET)
+	@python3 tools/check_flash_reads.py $(BUILD_DIR)/$(TARGET).s || { rm -f $@; exit 1; }
 
 test:
 	@python3 tools/test_fs2_contract.py
