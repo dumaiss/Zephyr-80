@@ -145,10 +145,9 @@ clock stop does not automatically destroy the established boundary.
 
 ## Shared HID doorbell
 
-Normal firmware advertises HID_SERVICE at PING DATA byte 16, level 77.
+The firmware advertises HID_SERVICE at PING DATA byte 16, level 77.
 Check that byte in a valid PING reply before sending 13h. An unrecognised
-class can be dropped without a reply. Diagnostic firmware reports level 76
-and omits this command. The reply is 93h with the request sequence. The
+class can be dropped without a reply. The reply is 93h with the request sequence. The
 existing capture, CRC, grant, lane and bulk rules are unchanged.
 
 | Request DATA | Reply DATA |

@@ -6,18 +6,6 @@
 #include "sd_card.h"
 #include "timebase.h"
 
-/* STORAGE_PROFILE temporary instrumentation; removal: docs/storage-profiling.md. */
-#if IOC_DIAGNOSTIC_BUILD
-uint32_t sd_profile_read_calls, sd_profile_read_ticks;
-uint8_t sd_profile_flags;
-
-void sd_profile_reset(void)
-{
-    sd_profile_read_calls = 0uL;
-    sd_profile_read_ticks = 0uL;
-    sd_profile_flags = 0u;
-}
-#endif
 
 /* ---------------------------------------------------------------------------
  * SD card, SPI mode
@@ -589,10 +577,6 @@ static SdStatus sd_read_block_inner(uint32_t lba, uint8_t *buf)
     return SD_OK;
 }
 
-/* The multi-block read (CMD18) is the normal build's: the diagnostic build
- * reads one block at a time, which its storage profile counts per read, and
- * has no program space for it. */
-#if !IOC_DIAGNOSTIC_BUILD
 /* One data block of a multi-block read: the start token, 512 bytes, the
  * CRC-16 (consumed, not compared, as sd_read_block_inner does). */
 static SdStatus sd_read_data_block(uint8_t *buf)
@@ -733,8 +717,6 @@ SdStatus sd_card_read_blocks(uint32_t lba, uint8_t count, uint8_t *buf)
     }
     return SD_OK;
 }
-
-#endif /* !IOC_DIAGNOSTIC_BUILD */
 
 /* Write one 512-byte block with CMD24.
  *
@@ -907,13 +889,6 @@ SdStatus sd_card_read_block(uint32_t lba, uint8_t *buf)
     SdStatus st;
 
     uint8_t attempt;
-#if IOC_DIAGNOSTIC_BUILD
-    /* STORAGE_PROFILE: recovery can exceed one Timer3 period: flag it. */
-    uint16_t profile_start;
-    sd_profile_read_calls++;
-    if (!card_ready) sd_profile_flags |= 1u;
-    profile_start = timebase_us_now();
-#endif
 
 #if SD_BUSY_LED
     SD_BUSY_LAT = SD_BUSY_ASSERTED;
@@ -950,10 +925,5 @@ SdStatus sd_card_read_block(uint32_t lba, uint8_t *buf)
     SD_BUSY_LAT = SD_BUSY_IDLE;
 #endif
 
-#if IOC_DIAGNOSTIC_BUILD
-    /* STORAGE_PROFILE: inclusive of retries/init/CRC, no per-byte timing. */
-    sd_profile_read_ticks += (uint32_t)(uint16_t)(timebase_us_now() - profile_start);
-    if (attempt != 0u || st != SD_OK) sd_profile_flags |= 1u;
-#endif
     return st;
 }

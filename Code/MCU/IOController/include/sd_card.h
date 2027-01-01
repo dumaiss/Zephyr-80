@@ -202,9 +202,7 @@ SdStatus sd_card_read_block(uint32_t lba, uint8_t *buf);
  * which pays the card's access time once instead of once per block.  On a
  * failure other than an absent or unusable card the card is re-initialised
  * and the blocks are read one at a time through sd_card_read_block(). */
-#if !IOC_DIAGNOSTIC_BUILD
 SdStatus sd_card_read_blocks(uint32_t lba, uint8_t count, uint8_t *buf);
-#endif
 
 /* Write one 512-byte block.  No retry wrapper, deliberately: a write that
  * failed partway has already changed the card, so whether to retry is the
@@ -234,12 +232,5 @@ uint16_t sd_card_reinits(void);
 
 #define SD_TRACE_BYTES 8u 
 const uint8_t *sd_card_trace(void);
-
-/* STORAGE_PROFILE: diagnostic builds only; see docs/storage-profiling.md. */
-#if IOC_DIAGNOSTIC_BUILD
-extern uint32_t sd_profile_read_calls, sd_profile_read_ticks;
-extern uint8_t sd_profile_flags;
-void sd_profile_reset(void);
-#endif
 
 #endif /* SD_CARD_H */

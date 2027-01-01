@@ -47,20 +47,6 @@ uint16_t timebase_ticks(void)
  * Microsecond phase profiler.  See timebase.h.
  * --------------------------------------------------------------------------- */
 
-#if IOC_DIAGNOSTIC_BUILD
-static uint32_t uprof_acc[UPROF_SLOTS];
-static bool     uprof_reset_pending;
-
-static void uprof_clear(void)
-{
-    uint8_t i;
-
-    sd_profile_reset(); /* STORAGE_PROFILE: same deferred reset boundary. */
-    for (i = 0u; i < UPROF_SLOTS; i++)
-        uprof_acc[i] = 0uL;
-}
-#endif
-
 void timebase_us_init(void)
 {
     /* Timer1 belongs to external_sync.c: it is reconfigured to count physical
@@ -76,11 +62,6 @@ void timebase_us_init(void)
     T3CONbits.RD16 = 1;       /* atomic 16-bit reads via the H latch */
     TMR3H = 0x00;
     TMR3L = 0x00;
-
-#if IOC_DIAGNOSTIC_BUILD
-    uprof_clear();
-    uprof_reset_pending = false;
-#endif
 
     /* Timer3 runs in every build: timebase_us_now() is the time source bulk_channel's
      * bounded wait for host RTS depends on, not a profiling facility. */
@@ -99,37 +80,3 @@ uint16_t timebase_us_now(void)
     return (uint16_t)(((uint16_t)hi << 8) | lo);
 }
 
-#if IOC_DIAGNOSTIC_BUILD
-
-void uprof_add(uint8_t slot, uint16_t start)
-{
-    /* Unsigned 16-bit subtraction, so a wrap between start and now still gives
-     * the right span as long as it is under 2.1 seconds. */
-    uprof_acc[slot] += (uint32_t)(uint16_t)(timebase_us_now() - start);
-}
-
-uint16_t uprof_ms(uint8_t slot)
-{
-    uint32_t ms = uprof_acc[slot] / 31uL;   /* nominal 31 kHz -> ms */
-
-    return (ms > 0xFFFFuL) ? 0xFFFFu : (uint16_t)ms;
-}
-
-void uprof_request_reset(void)
-{
-    /* Deferred until the command has completely replied.  Clearing inside
-     * handler_profile() would immediately add that command's SEND and TOTAL
-     * time to an otherwise empty benchmark interval. */
-    uprof_reset_pending = true;
-}
-
-void uprof_apply_pending_reset(void)
-{
-    if (!uprof_reset_pending)
-        return;
-
-    uprof_clear();
-    uprof_reset_pending = false;
-}
-
-#endif /* IOC_DIAGNOSTIC_BUILD */

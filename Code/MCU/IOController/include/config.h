@@ -4,31 +4,15 @@
 /* PIC18F57Q84 HFINTOSC is configured to 64 MHz in platform_init(). */
 #define _XTAL_FREQ 64000000UL
 
-/* ===========================================================================
- * Build profile
- * ===========================================================================
+/* Three things look like instrumentation and are not. Keep them in a cleanup:
  *
- * 0 = normal firmware: what the machine runs.
- * 1 = diagnostic firmware: adds bring-up, benchmark and stress facilities.
- *
- * Set from the Makefile with IOC_PROFILE=diagnostic.  It gates INCLUSION only
- * -- no transport behaviour, timing or error handling differs between the two
- * builds, so a fault reproduced on one is a fault on the other.
- *
- * What it gates is deliberately narrower than "everything that looks like a
- * diagnostic".  Three things that read as instrumentation are load-bearing and
- * are NOT gated:
- *
- *   timebase_us_now()          a microsecond time source.  bulk_channel.c's bounded
- *                        wait for host RTS uses it for its 500 ms failure
- *                        contract; removing it wedges or slows every transfer.
- *   the SD failure trace small, and the only thing that distinguishes
- *                        electrical silence from a bad init stage.
+ *   timebase_us_now()    bulk_channel.c's bounded wait for host RTS uses it for
+ *                        its 500 ms failure contract; without it a transfer
+ *                        wedges or slows down.
+ *   the SD failure trace the only thing that distinguishes electrical silence
+ *                        from a bad init stage.
  *   sd_card CRC checks   data integrity, never overhead.
  */
-#ifndef IOC_DIAGNOSTIC_BUILD
-#define IOC_DIAGNOSTIC_BUILD 0
-#endif
 
 /* Bulk data CRC bypass, matching the Z80 IOC_BULK_CRC_BYPASS setting.
  * 1 skips IOC bulk TX calculation (sends a zero trailer) and RX verification.

@@ -67,8 +67,7 @@ Both lanes use `A5 5A LEN TYPE SEQ STATUS DATA CRC` packets. The 32-byte
 `IocFrame` is the firmware's internal form of a command. The transport maps it
 to variable-length packets with CRC.
 
-The firmware level is 77 (`IOC_FW_LEVEL`), 76 in diagnostic builds. PING
-returns it. The commands cover the link, card blocks, files (FS2, used by
+The firmware level is 77 (`IOC_FW_LEVEL`). PING returns it. The commands cover the link, card blocks, files (FS2, used by
 KonaOS), keyboard and mouse, and the real-time clock interrupt. They are listed
 in [Z80 Peripherals Controller](../../../Z80%20Peripherals%20Controller.md#commands)
 and defined in [include/ioc_frame.h](include/ioc_frame.h).
@@ -82,8 +81,8 @@ Commands that move more than a mailbox-worth of data use an explicit
 READY -> BULK -> DONE lifecycle:
 
 ```text
-CMD_SD_READ_BULK(LBA) -> READY(id, dir, 512) -> one 512-DATA packet on SIO1/A
-                      -> CMD_XFER_STATUS -> DONE(id, status)
+CMD_SD_READ_BLOCK(LBA) -> READY(id, dir, 512) -> one 512-DATA packet on SIO1/A
+                       -> CMD_XFER_STATUS -> DONE(id, status)
 ```
 
 The card is read into MCU SRAM before READY is sent, so SD latency sits outside

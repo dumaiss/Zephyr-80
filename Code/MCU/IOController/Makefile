@@ -106,23 +106,6 @@ XC8FLAGS ?= -mcpu=$(DEVICE) -mdfp=$(DFP) -I$(INC_DIR) \
 # Extra -D defines, for sweeping tunables without editing headers. e.g.
 #   make DEFS=-DEXTSYNC_TARGET_BYTE_US=16u     # 500 kbit/s
 #   make DEFS=-DEXTSYNC_SPI_BAUD=63u          # SCK 500 kHz
-# Firmware build profile.
-#
-#   normal      what the machine runs (default)
-#   diagnostic  adds the profiler, the physical edge counters, the synthetic
-#               bulk ramp and the raw block commands
-#
-# Inclusion only: transport behaviour, timing and error handling are identical,
-# so a fault seen on one profile is a fault on the other.
-IOC_PROFILE ?= normal
-ifeq ($(IOC_PROFILE),diagnostic)
-PROFILE_DEFS := -DIOC_DIAGNOSTIC_BUILD=1
-else ifeq ($(IOC_PROFILE),normal)
-PROFILE_DEFS :=
-else
-$(error Unsupported IOC_PROFILE='$(IOC_PROFILE)'; choose normal or diagnostic)
-endif
-
 DEFS ?=
 
 # `check-xc8-patches` is the first real target in this file, and GNU make takes
@@ -146,10 +129,10 @@ $(BUILD_DIR):
 	mkdir -p $@
 
 $(FLAGS_STAMP): force | $(BUILD_DIR)
-	@echo '$(PROFILE_DEFS) $(DEFS)' | cmp -s - $@ || echo '$(PROFILE_DEFS) $(DEFS)' > $@
+	@echo '$(DEFS)' | cmp -s - $@ || echo '$(DEFS)' > $@
 
 $(FIRMWARE_HEX): $(FIRMWARE_SRCS) $(FLAGS_STAMP) | $(BUILD_DIR)
-	$(XC8) $(XC8FLAGS) $(PROFILE_DEFS) $(FATFS_DEFS) $(DEFS) $(FIRMWARE_SRCS) -o $(BUILD_DIR)/$(TARGET)
+	$(XC8) $(XC8FLAGS) $(FATFS_DEFS) $(DEFS) $(FIRMWARE_SRCS) -o $(BUILD_DIR)/$(TARGET)
 	@python3 tools/check_flash_reads.py $(BUILD_DIR)/$(TARGET).s || { rm -f $@; exit 1; }
 
 test:

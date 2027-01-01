@@ -60,18 +60,6 @@ void handler_ping(const IocFrame *request, IocFrame *reply)
         reply->bytes[IOC_OFF_PING_ABORTS_LO] = (uint8_t)i;
         reply->bytes[IOC_OFF_PING_ABORTS_HI] = (uint8_t)(i >> 8);
 
-#if IOC_DIAGNOSTIC_BUILD
-        /* Physical RB3/SCK edge counts.  The offsets stay reserved in a normal
-         * build and read zero there -- the reply is zeroed before this runs --
-         * so no tool's frame layout changes, but nothing pretends to have
-         * measured them. */
-        r = external_sync_last_rx_edges();
-        i = external_sync_last_tx_edges();
-        reply->bytes[IOC_OFF_PING_RX_EDGES_LO] = (uint8_t)r;
-        reply->bytes[IOC_OFF_PING_RX_EDGES_HI] = (uint8_t)(r >> 8);
-        reply->bytes[IOC_OFF_PING_TX_EDGES_LO] = (uint8_t)i;
-        reply->bytes[IOC_OFF_PING_TX_EDGES_HI] = (uint8_t)(i >> 8);
-#endif
     }
 }
 
@@ -146,106 +134,6 @@ void handler_sd_read(const IocFrame *request, IocFrame *reply)
     memcpy(&reply->bytes[IOC_OFF_PAYLOAD], xfer_block, IOC_SD_READ_BYTES);
 }
 
-#if IOC_DIAGNOSTIC_BUILD
-/* Raw 512-byte block paths.  No normal storage or HID path depends on
- * them; the CP/M filesystem uses record and block reads through the
- * volume mapping. */
-/* Read one sector and hand it to the bulk lane.
- *
- * Ordering matters: the card is read here, before the reply goes out, so the
- * READY the host receives is a genuine promise that 512 bytes are sitting in
- * SRAM ready to stream.  That keeps SD latency out of the SIO1/A transaction
- * and leaves room to double-buffer multi-sector reads later without changing
- * this API.
- */
-void handler_sd_read_bulk(const IocFrame *request, IocFrame *reply)
-{
-    SdStatus st;
-    uint32_t lba;
-    uint8_t  ioc_status;
-
-    lba =  (uint32_t)request->bytes[IOC_OFF_LBA_0]
-        | ((uint32_t)request->bytes[IOC_OFF_LBA_0 + 1u] << 8)
-        | ((uint32_t)request->bytes[IOC_OFF_LBA_0 + 2u] << 16)
-        | ((uint32_t)request->bytes[IOC_OFF_LBA_0 + 3u] << 24);
-
-    st = sd_card_read_block(lba, xfer_block);
-    ioc_status = ioc_status_from_sd(st);
-
-    memset(reply->bytes, 0, IOC_FRAME_SIZE);
-    reply->bytes[IOC_OFF_CLASS]  = RSP_SD_READ_BULK;
-    reply->bytes[IOC_OFF_SEQ]    = request->bytes[IOC_OFF_SEQ];
-    reply->bytes[IOC_OFF_STATUS] = ioc_status;
-    reply->bytes[IOC_OFF_LEN]    = IOC_READY_PAYLOAD_LEN;
-
-    if (st != SD_OK) {
-        /* No transfer id, no length: the host must not enter its read loop. */
-        return;
-    }
-
-    reply->bytes[IOC_OFF_READY_XFER_ID]   = bulk_channel_next_xfer_id();
-    reply->bytes[IOC_OFF_READY_DIRECTION] = BULK_DIR_MCU_TO_Z80;
-    reply->bytes[IOC_OFF_READY_LEN_LO]    = (uint8_t)SD_BLOCK_SIZE;
-    reply->bytes[IOC_OFF_READY_LEN_HI]    = (uint8_t)(SD_BLOCK_SIZE >> 8);
-    reply_echo_lba(reply, lba);
-
-    bulk_channel_arm(xfer_block, SD_BLOCK_SIZE,
-                     reply->bytes[IOC_OFF_READY_XFER_ID],
-                     RSP_SD_READ_BULK, request->bytes[IOC_OFF_SEQ],
-                     IOC_STATUS_OK);
-}
-
-/* LBA staged by handler_sd_write_bulk for the commit callback.  The bulk
- * receive runs after the reply has gone out, so the target block has to
- * survive from handler time to commit time. */
-static uint32_t pending_write_lba;
-
-/* Runs after the payload has been received and de-shifted.  This is the only
- * point at which the write is real, which is why the DONE query is mandatory
- * for a write: the bytes reaching the MCU says nothing about the card. */
-static uint8_t commit_sd_write(void)
-{
-    return ioc_status_from_sd(sd_card_write_block(pending_write_lba, xfer_block));
-}
-
-/* Write one sector, payload arriving on the bulk lane.
- *
- * Mirror image of handler_sd_read_bulk, with the ordering necessarily
- * reversed.  A read touches the card BEFORE replying READY, so the READY is a
- * genuine promise that 512 bytes are ready to stream.  A write cannot: the
- * data does not exist yet at reply time, so READY only promises the MCU is
- * ready to RECEIVE, and the card is touched afterwards in commit_sd_write().
- *
- * That is why a write must always take the DONE round trip, and why the fast
- * path in the read program is documented as read-only.
- */
-void handler_sd_write_bulk(const IocFrame *request, IocFrame *reply)
-{
-    pending_write_lba =  (uint32_t)request->bytes[IOC_OFF_LBA_0]
-                      | ((uint32_t)request->bytes[IOC_OFF_LBA_0 + 1u] << 8)
-                      | ((uint32_t)request->bytes[IOC_OFF_LBA_0 + 2u] << 16)
-                      | ((uint32_t)request->bytes[IOC_OFF_LBA_0 + 3u] << 24);
-
-    memset(reply->bytes, 0, IOC_FRAME_SIZE);
-    reply->bytes[IOC_OFF_CLASS]  = RSP_SD_WRITE_BULK;
-    reply->bytes[IOC_OFF_SEQ]    = request->bytes[IOC_OFF_SEQ];
-    reply->bytes[IOC_OFF_STATUS] = IOC_STATUS_OK;
-    reply->bytes[IOC_OFF_LEN]    = IOC_READY_PAYLOAD_LEN;
-
-    reply->bytes[IOC_OFF_READY_XFER_ID]   = bulk_channel_next_xfer_id();
-    reply->bytes[IOC_OFF_READY_DIRECTION] = BULK_DIR_Z80_TO_MCU;
-    reply->bytes[IOC_OFF_READY_LEN_LO]    = (uint8_t)SD_BLOCK_SIZE;
-    reply->bytes[IOC_OFF_READY_LEN_HI]    = (uint8_t)(SD_BLOCK_SIZE >> 8);
-    reply_echo_lba(reply, pending_write_lba);
-
-    bulk_channel_arm_receive(xfer_block, SD_BLOCK_SIZE,
-                             reply->bytes[IOC_OFF_READY_XFER_ID],
-                             CMD_SD_WRITE_BULK, request->bytes[IOC_OFF_SEQ],
-                             commit_sd_write);
-}
-
-/* The DONE half of the lifecycle. */
-#endif /* IOC_DIAGNOSTIC_BUILD */
 void handler_xfer_status(const IocFrame *request, IocFrame *reply)
 {
     memset(reply->bytes, 0, IOC_FRAME_SIZE);
@@ -257,41 +145,6 @@ void handler_xfer_status(const IocFrame *request, IocFrame *reply)
     reply->bytes[IOC_OFF_DONE_XFER_ID] = bulk_channel_last_xfer_id();
     reply->bytes[IOC_OFF_DONE_STATUS]  = bulk_channel_last_status();
 
-#if IOC_DIAGNOSTIC_BUILD
-    /* Bring-up diagnostic: what the transfer buffer actually holds.
-     *
-     * IOC_DONE_PAYLOAD_LEN is deliberately unchanged between profiles, so the
-     * wire packet is the same length in both and these fields simply read zero
-     * in a normal build.  Shrinking LEN would change the packet on the wire and
-     * would have to be coordinated with the BIOS and every tool that decodes a
-     * DONE reply; that is a bigger step than removing a fill.
-     *
-     * IOC_OFF_DONE_XFER_ID and IOC_OFF_DONE_STATUS above are NOT diagnostic:
-     * the transfer identity and the final status are how a caller learns
-     * whether the card actually committed a write.  SDFMT reads the status byte
-     * on every record it writes. */
-    {
-        uint8_t i;
-        const uint8_t *raw = bulk_channel_rx_window();
-        /* Peek the buffer the transfer was actually armed into, not a fixed
-         * one -- record transfers do not use xfer_block. */
-        const uint8_t *got = bulk_channel_rx_target();
-        for (i = 0u; i < IOC_DONE_PEEK_BYTES; i++)
-            reply->bytes[IOC_OFF_DONE_PEEK + i] = (got != 0) ? got[i] : 0u;
-        /* Caller-selected slice of the raw window, so a failure can be walked
-         * a byte at a time instead of guessed at from its first eight. */
-        uint16_t off  = request->bytes[IOC_OFF_STATUS_RAW_OFF];
-        uint16_t size = bulk_channel_rx_window_size();
-        for (i = 0u; i < IOC_DONE_RAW_BYTES; i++) {
-            uint16_t k = (uint16_t)(off + i);
-            reply->bytes[IOC_OFF_DONE_RAW + i] = (k < size) ? raw[k] : 0u;
-        }
-        reply->bytes[IOC_OFF_DONE_BULK_SYNC_DECISION] =
-            bulk_channel_sync_decision();
-        reply->bytes[IOC_OFF_DONE_BULK_SYNC_LIVE] =
-            bulk_channel_sync_live();
-    }
-#endif /* IOC_DIAGNOSTIC_BUILD */
 }
 
 /* Link bring-up.  Releasing /SYNC and clearing the flag BEFORE the reply is
@@ -311,206 +164,6 @@ void handler_link_sync(const IocFrame *request, IocFrame *reply)
     reply->bytes[IOC_OFF_SEQ]    = request->bytes[IOC_OFF_SEQ];
     reply->bytes[IOC_OFF_STATUS] = IOC_STATUS_OK;
 }
-
-#if IOC_DIAGNOSTIC_BUILD
-/* Read-only Step-2 USB snapshot.  In particular, do not acknowledge or
- * dispatch /USB_INT here: HIDSTAT must be observational and cannot advance
- * the later enumeration state machine by being run. */
-static void handler_hid_usb_page(const IocFrame *request, IocFrame *reply)
-{
-    HidHostDebug dbg;
-
-    hid_host_debug(&dbg);
-
-    memset(reply->bytes, 0, IOC_FRAME_SIZE);
-    reply->bytes[IOC_OFF_CLASS]  = RSP_HID_STATUS;
-    reply->bytes[IOC_OFF_SEQ]    = request->bytes[IOC_OFF_SEQ];
-    reply->bytes[IOC_OFF_STATUS] = IOC_STATUS_OK;
-    reply->bytes[IOC_OFF_LEN]    = IOC_HID_USB_PAYLOAD_LEN;
-
-    reply->bytes[IOC_OFF_HIDDBG_PAGE]      = IOC_HID_PAGE_USB;
-    reply->bytes[IOC_OFF_HIDDBG_TASK_LO]   = (uint8_t)(dbg.task_calls & 0xffu);
-    reply->bytes[IOC_OFF_HIDDBG_TASK_HI]   = (uint8_t)(dbg.task_calls >> 8);
-    reply->bytes[IOC_OFF_HIDDBG_INTS_LO]   = (uint8_t)(dbg.int_dispatches & 0xffu);
-    reply->bytes[IOC_OFF_HIDDBG_INTS_HI]   = (uint8_t)(dbg.int_dispatches >> 8);
-    reply->bytes[IOC_OFF_HIDDBG_DEVICES]   = dbg.device_count;
-    reply->bytes[IOC_OFF_HIDDBG_INT_LEVEL] = dbg.int_level;
-    reply->bytes[IOC_OFF_HIDDBG_CONNECTED] = dbg.port_connected;
-    reply->bytes[IOC_OFF_HIDDBG_SPEED]     = dbg.port_speed;
-    reply->bytes[IOC_OFF_HIDDBG_HIRQ]      = dbg.hirq;
-    reply->bytes[IOC_OFF_HIDDBG_MODE]      = dbg.mode;
-    reply->bytes[IOC_OFF_HIDDBG_HRSL]      = dbg.hrsl;
-    reply->bytes[IOC_OFF_HIDDBG_USBIRQ]    = dbg.usbirq;
-    reply->bytes[IOC_OFF_HIDDBG_MOUNTED]   = dbg.mounted_map;
-    reply->bytes[IOC_OFF_HIDDBG_EV_ATTACH] = dbg.ev_attach;
-    reply->bytes[IOC_OFF_HIDDBG_EV_REMOVE] = dbg.ev_remove;
-    reply->bytes[IOC_OFF_HIDDBG_DEV_DESC]  = dbg.enum_dev_desc;
-    reply->bytes[IOC_OFF_HIDDBG_CFG_DESC]  = dbg.enum_cfg_desc;
-    reply->bytes[IOC_OFF_HIDDBG_ENUM_STATE] = dbg.enum_state;
-    reply->bytes[IOC_OFF_HIDDBG_ENUM_FAILS] = dbg.enum_fails;
-    reply->bytes[IOC_OFF_HIDDBG_CTRL_REJ]   = dbg.ctrl_rejects;
-    reply->bytes[IOC_OFF_HIDDBG_HXFRDN]     = dbg.hxfrdn;
-    reply->bytes[IOC_OFF_HIDDBG_XFERDONE]   = dbg.xferdone;
-    reply->bytes[IOC_OFF_HIDDBG_EPNULL]     = dbg.epnull;
-    reply->bytes[IOC_OFF_HIDDBG_LASTHRSL]   = dbg.last_hrsl;
-    reply->bytes[IOC_OFF_HIDDBG_SETUP_XFER] = dbg.setups_xfers;
-}
-
-static void handler_hid_xfer_page(const IocFrame *request, IocFrame *reply)
-{
-    /* File-static, not a local.  Every one of these is passed by pointer into a
-     * nested accessor, and XC8 overlays this function's live locals with the
-     * callee's argument area -- the same defect fixed seven times inside
-     * TinyUSB.  It is why report_count read 0000 while last_report held real
-     * data, and why speed read an impossible 02.  Static storage is outside the
-     * overlay, and the IOC services one command at a time, so there is no
-     * reentrancy to protect against. */
-    static HidHostXfer x;
-    uint8_t i;
-
-    memset(reply->bytes, 0, IOC_FRAME_SIZE);
-    hid_host_xfer_debug(&x);
-    reply->bytes[IOC_OFF_CLASS]  = RSP_HID_STATUS;
-    reply->bytes[IOC_OFF_SEQ]    = request->bytes[IOC_OFF_SEQ];
-    reply->bytes[IOC_OFF_STATUS] = IOC_STATUS_OK;
-    reply->bytes[IOC_OFF_LEN]    = IOC_HID_XFER_PAYLOAD_LEN;
-
-    reply->bytes[IOC_OFF_HIDX_PAGE]       = IOC_HID_PAGE_XFER;
-    reply->bytes[IOC_OFF_HIDX_HXFR]       = x.hxfr;
-    reply->bytes[IOC_OFF_HIDX_EPDIR]      = x.ep_dir;
-    reply->bytes[IOC_OFF_HIDX_PERADDR]    = x.peraddr;
-    reply->bytes[IOC_OFF_HIDX_EPNUM]      = x.ep_num;
-    reply->bytes[IOC_OFF_HIDX_PKTSIZE]    = x.packet_size;
-    reply->bytes[IOC_OFF_HIDX_TOTAL_LO]   = (uint8_t)(x.total_len & 0xffu);
-    reply->bytes[IOC_OFF_HIDX_TOTAL_HI]   = (uint8_t)(x.total_len >> 8);
-    reply->bytes[IOC_OFF_HIDX_XFERRED_LO] = (uint8_t)(x.xferred_len & 0xffu);
-    reply->bytes[IOC_OFF_HIDX_XFERRED_HI] = (uint8_t)(x.xferred_len >> 8);
-    reply->bytes[IOC_OFF_HIDX_EPSTATE]    = x.ep_state;
-    reply->bytes[IOC_OFF_HIDX_XACTLEN]    = x.xact_len;
-    reply->bytes[IOC_OFF_HIDX_BRANCH]     = x.branch;
-    reply->bytes[IOC_OFF_HIDX_HUB_OPEN_EP] = x.hub_open_ep;
-    reply->bytes[IOC_OFF_HIDX_HUB_PRE_EP]  = x.hub_status_ep_before;
-    reply->bytes[IOC_OFF_HIDX_HUB_AFTER_OPEN] = x.hub_state_after_open;
-    reply->bytes[IOC_OFF_HIDX_SUBMIT_ADDR] = x.submit_daddr;
-    reply->bytes[IOC_OFF_HIDX_SUBMIT_EP]   = x.submit_ep;
-    for (i = 0u; i < 8u; ++i) {
-        reply->bytes[IOC_OFF_HIDX_SETUP + i] = x.setup[i];
-    }
-}
-
-static void handler_hid_hub_page(const IocFrame *request, IocFrame *reply)
-{
-    HidHostHubTrace trace;
-    uint8_t i;
-
-    memset(reply->bytes, 0, IOC_FRAME_SIZE);
-    hid_host_hub_debug(&trace);
-    reply->bytes[IOC_OFF_CLASS]  = RSP_HID_STATUS;
-    reply->bytes[IOC_OFF_SEQ]    = request->bytes[IOC_OFF_SEQ];
-    reply->bytes[IOC_OFF_STATUS] = IOC_STATUS_OK;
-    reply->bytes[IOC_OFF_LEN]    = IOC_HID_HUB_PAYLOAD_LEN;
-    reply->bytes[IOC_OFF_HIDH_PAGE] = IOC_HID_PAGE_HUB;
-    for (i = 0u; i < IOC_HID_HUB_TRACE_LEN; ++i) {
-        reply->bytes[IOC_OFF_HIDH_TRACE + i] = trace.bytes[i];
-    }
-}
-
-static void handler_hid_cfg_page(const IocFrame *request, IocFrame *reply)
-{
-    /* File-static, not a local.  Every one of these is passed by pointer into a
-     * nested accessor, and XC8 overlays this function's live locals with the
-     * callee's argument area -- the same defect fixed seven times inside
-     * TinyUSB.  It is why report_count read 0000 while last_report held real
-     * data, and why speed read an impossible 02.  Static storage is outside the
-     * overlay, and the IOC services one command at a time, so there is no
-     * reentrancy to protect against. */
-    static HidHostCfg c;
-
-    hid_host_cfg_debug(&c);
-
-    memset(reply->bytes, 0, IOC_FRAME_SIZE);
-    reply->bytes[IOC_OFF_CLASS]  = RSP_HID_STATUS;
-    reply->bytes[IOC_OFF_SEQ]    = request->bytes[IOC_OFF_SEQ];
-    reply->bytes[IOC_OFF_STATUS] = IOC_STATUS_OK;
-    reply->bytes[IOC_OFF_LEN]    = IOC_HID_HIDCFG_PAYLOAD_LEN;
-
-    reply->bytes[IOC_OFF_HIDC_PAGE]    = IOC_HID_PAGE_HIDCFG;
-    reply->bytes[IOC_OFF_HIDC_OPEN]    = c.open_calls;
-    reply->bytes[IOC_OFF_HIDC_SETCFG]  = c.setcfg_calls;
-    reply->bytes[IOC_OFF_HIDC_PROC]    = c.proc_calls;
-    reply->bytes[IOC_OFF_HIDC_STATE]   = c.state;
-    reply->bytes[IOC_OFF_HIDC_ITFNUM]  = c.itf_num;
-    reply->bytes[IOC_OFF_HIDC_BREQ]    = c.breq;
-    reply->bytes[IOC_OFF_HIDC_RESULT]  = c.result;
-    reply->bytes[IOC_OFF_HIDC_MOUNT]   = c.mount_calls;
-    reply->bytes[IOC_OFF_HIDC_MOUNTCB] = c.mountcb_calls;
-    reply->bytes[IOC_OFF_HIDC_MOUNTS]  = c.hid_mounts;
-    reply->bytes[IOC_OFF_HIDC_DADDR]   = c.hid_daddr;
-    reply->bytes[IOC_OFF_HIDC_INST]    = c.hid_inst;
-    reply->bytes[IOC_OFF_HIDC_PROTO]   = c.hid_proto;
-    reply->bytes[IOC_OFF_HIDC_ARM]     = c.hid_arm;
-    reply->bytes[IOC_OFF_HIDC_KBDSTATE]  = c.kbd_ep_state;
-    reply->bytes[IOC_OFF_HIDC_KBDPKT]    = c.kbd_ep_pkt;
-    reply->bytes[IOC_OFF_HIDC_KBDEP2DRV] = c.kbd_ep2drv;
-    reply->bytes[IOC_OFF_HIDC_BUSY]      = c.busy_lock;
-    reply->bytes[IOC_OFF_HIDC_EPIN]      = c.hid_ep_in;
-    reply->bytes[IOC_OFF_HIDC_KSUBMIT]   = c.kbd_submits;
-    reply->bytes[IOC_OFF_HIDC_XFERCB]    = c.hid_xfercb;
-    reply->bytes[IOC_OFF_HIDC_XFERCBEP]  = c.hid_xfercb_ep;
-    reply->bytes[IOC_OFF_HIDC_RPTCB]     = c.rpt_cb_calls;
-    reply->bytes[IOC_OFF_HIDC_RPTDADDR]  = c.rpt_daddr;
-    reply->bytes[IOC_OFF_HIDC_RPTINST]   = c.rpt_inst;
-}
-
-static void handler_hid_enum_page(const IocFrame *request, IocFrame *reply)
-{
-    /* File-static, not a local.  Every one of these is passed by pointer into a
-     * nested accessor, and XC8 overlays this function's live locals with the
-     * callee's argument area -- the same defect fixed seven times inside
-     * TinyUSB.  It is why report_count read 0000 while last_report held real
-     * data, and why speed read an impossible 02.  Static storage is outside the
-     * overlay, and the IOC services one command at a time, so there is no
-     * reentrancy to protect against. */
-    static HidHostEnum e;
-
-    hid_host_enum_debug(&e);
-
-    memset(reply->bytes, 0, IOC_FRAME_SIZE);
-    reply->bytes[IOC_OFF_CLASS]  = RSP_HID_STATUS;
-    reply->bytes[IOC_OFF_SEQ]    = request->bytes[IOC_OFF_SEQ];
-    reply->bytes[IOC_OFF_STATUS] = IOC_STATUS_OK;
-    reply->bytes[IOC_OFF_LEN]    = IOC_HID_ENUM_PAYLOAD_LEN;
-
-    reply->bytes[IOC_OFF_HIDE_PAGE]     = IOC_HID_PAGE_ENUM;
-    reply->bytes[IOC_OFF_HIDE_CALLS]    = e.calls;
-    reply->bytes[IOC_OFF_HIDE_HUB_ADDR] = e.hub_addr;
-    reply->bytes[IOC_OFF_HIDE_HUB_PORT] = e.hub_port;
-    reply->bytes[IOC_OFF_HIDE_RET]         = e.ret;
-    reply->bytes[IOC_OFF_HIDE_ENUMERATING] = e.enumerating;
-    reply->bytes[IOC_OFF_HIDE_DEFERS]      = e.defers;
-    reply->bytes[IOC_OFF_HIDE_COMPLETES]   = e.completes;
-    reply->bytes[IOC_OFF_HIDE_ATT_ADDR]    = e.att_hub_addr;
-    reply->bytes[IOC_OFF_HIDE_ATT_PORT]    = e.att_hub_port;
-    reply->bytes[IOC_OFF_HIDE_BUSY]        = e.busy_lock;
-    reply->bytes[IOC_OFF_HIDE_EPSTATE]     = e.ep_state;
-    reply->bytes[IOC_OFF_HIDE_EPPKT]       = e.ep_pktsize;
-    reply->bytes[IOC_OFF_HIDE_HUBCB]       = e.hub_cb_calls;
-    reply->bytes[IOC_OFF_HIDE_HUBARM]      = e.hub_arm_calls;
-    reply->bytes[IOC_OFF_HIDE_HUBCHANGE]   = e.hub_change;
-    reply->bytes[IOC_OFF_HIDE_EPFAIL]      = e.ep_alloc_fail;
-    reply->bytes[IOC_OFF_HIDE_EPUSED]      = e.ep_used;
-    reply->bytes[IOC_OFF_HIDE_EPTOTAL]     = e.ep_total;
-    reply->bytes[IOC_OFF_HIDE_EP2DRV]      = e.ep2drv;
-    reply->bytes[IOC_OFF_HIDE_BINDCALLS]   = e.bind_calls;
-    reply->bytes[IOC_OFF_HIDE_BINDDRVID]   = e.bind_drvid;
-    reply->bytes[IOC_OFF_HIDE_BINDLEN_LO]  = (uint8_t)(e.bind_drvlen & 0xffu);
-    reply->bytes[IOC_OFF_HIDE_BINDLEN_HI]  = (uint8_t)(e.bind_drvlen >> 8);
-    reply->bytes[IOC_OFF_HIDE_ITFCLOB]     = e.itf_clobbered;
-    reply->bytes[IOC_OFF_HIDE_EP2DRVOUT]   = e.ep2drv_out;
-}
-
-
-#endif /* IOC_DIAGNOSTIC_BUILD */
 
 /* Stable passive F310 status.  This page is intentionally available in both
  * firmware profiles and reads only foreground-owned state. */
@@ -553,9 +206,7 @@ static void handler_hid_gamepad_page(const IocFrame *request, IocFrame *reply)
     reply->bytes[IOC_OFF_HIDPAD_LAST_HID_PROTO] = pad.last_hid_protocol;
 }
 
-#if !IOC_DIAGNOSTIC_BUILD
-/* The raw second HID interface.  Same passive source as page 6.  Normal
- * profile only: the diagnostic profile has no flash left for it. */
+/* The raw second HID interface.  Same passive source as page 6. */
 static void handler_hid_other_page(const IocFrame *request, IocFrame *reply)
 {
     static HidHostGamepadState pad;
@@ -584,7 +235,6 @@ static void handler_hid_other_page(const IocFrame *request, IocFrame *reply)
     reply->bytes[IOC_OFF_HIDO_WHEEL]    = (uint8_t)pad.mouse_wheel;
     reply->bytes[IOC_OFF_HIDO_WHEEL + 1u] = (uint8_t)(pad.mouse_wheel >> 8);
 }
-#endif
 
 void handler_hid_status(const IocFrame *request, IocFrame *reply)
 {
@@ -595,9 +245,6 @@ void handler_hid_status(const IocFrame *request, IocFrame *reply)
      * data, and why speed read an impossible 02.  Static storage is outside the
      * overlay, and the IOC services one command at a time, so there is no
      * reentrancy to protect against. */
-#if IOC_DIAGNOSTIC_BUILD
-    static HidHostProbe    probe;
-#endif
     static HidHostUsbState usb;
     uint8_t         i;
 
@@ -606,50 +253,11 @@ void handler_hid_status(const IocFrame *request, IocFrame *reply)
         return;
     }
 
-#if !IOC_DIAGNOSTIC_BUILD
     if (request->bytes[IOC_OFF_HID_REQ_PAGE] == IOC_HID_PAGE_OTHER) {
         handler_hid_other_page(request, reply);
         return;
     }
-#endif
 
-#if IOC_DIAGNOSTIC_BUILD
-    /* Detail pages 1-5: TinyUSB and MAX3421E internals, for bring-up.  A normal
-     * build answers every page number with the passive page below rather than
-     * rejecting the request, so an older tool asking for page 3 gets real
-     * status instead of an error it would have to be taught about. */
-    if (request->bytes[IOC_OFF_HID_REQ_PAGE] == IOC_HID_PAGE_USB) {
-        handler_hid_usb_page(request, reply);
-        return;
-    }
-
-    if (request->bytes[IOC_OFF_HID_REQ_PAGE] == IOC_HID_PAGE_HIDCFG) {
-        handler_hid_cfg_page(request, reply);
-        return;
-    }
-
-    if (request->bytes[IOC_OFF_HID_REQ_PAGE] == IOC_HID_PAGE_ENUM) {
-        handler_hid_enum_page(request, reply);
-        return;
-    }
-
-    if (request->bytes[IOC_OFF_HID_REQ_PAGE] == IOC_HID_PAGE_XFER) {
-        handler_hid_xfer_page(request, reply);
-        return;
-    }
-
-    if (request->bytes[IOC_OFF_HID_REQ_PAGE] == IOC_HID_PAGE_HUB) {
-        handler_hid_hub_page(request, reply);
-        return;
-    }
-
-    /* ACTIVE: revision bursts at three SPI rates, GPOUT loopback writes and an
-     * interrupt drive test.  It writes MAX3421E registers and changes SPI
-     * speed, so it cannot be part of a passive status -- reading the health of
-     * the link must not be able to change it.  Diagnostic build only; the probe
-     * fields read zero elsewhere. */
-    hid_host_probe(&probe);
-#endif
     hid_host_usb_state(&usb);
 
     memset(reply->bytes, 0, IOC_FRAME_SIZE);
@@ -660,21 +268,6 @@ void handler_hid_status(const IocFrame *request, IocFrame *reply)
     reply->bytes[IOC_OFF_HID_STATUS]   = (uint8_t)hid_host_status();
     reply->bytes[IOC_OFF_HID_REVISION] = hid_host_revision();
     reply->bytes[IOC_OFF_HID_USB_INT]  = hid_host_interrupt_level();
-#if IOC_DIAGNOSTIC_BUILD
-    /* Results of the active probe.  Their offsets stay reserved in a normal
-     * build and read zero -- the reply is zeroed above -- so the frame layout is
-     * identical in both profiles and no tool has to be taught a second one. */
-    reply->bytes[IOC_OFF_HID_REV_125KHZ]   = probe.revision_125khz;
-    reply->bytes[IOC_OFF_HID_REV_1MHZ]     = probe.revision_1mhz;
-    reply->bytes[IOC_OFF_HID_REV_4MHZ]     = probe.revision_4mhz;
-    reply->bytes[IOC_OFF_HID_GPOUT_125KHZ] = probe.gpout_125khz;
-    reply->bytes[IOC_OFF_HID_GPOUT_1MHZ]   = probe.gpout_1mhz;
-    reply->bytes[IOC_OFF_HID_GPOUT_4MHZ]   = probe.gpout_4mhz;
-    reply->bytes[IOC_OFF_HID_INT_DRIVE]    = probe.int_drive;
-    reply->bytes[IOC_OFF_HID_MATCH_125KHZ] = probe.matches_125khz;
-    reply->bytes[IOC_OFF_HID_MATCH_1MHZ]   = probe.matches_1mhz;
-    reply->bytes[IOC_OFF_HID_MATCH_4MHZ]   = probe.matches_4mhz;
-#endif
 
     reply->bytes[IOC_OFF_HID_DEV_COUNT]  = usb.device_count;
     reply->bytes[IOC_OFF_HID_KBD_ADDR]   = usb.keyboard_addr;
@@ -713,7 +306,6 @@ void handler_hid_input(const IocFrame *request, IocFrame *reply)
     reply->bytes[IOC_OFF_LEN] = (uint8_t)(IOC_HID_INPUT_META_LEN + count);
 }
 
-#if !IOC_DIAGNOSTIC_BUILD
 /** Encode one foreground snapshot. Static staging avoids an address
  * into XC8's overlaid automatic storage. Both commands share it. */
 static void mouse_payload(uint8_t *data, bool extended)
@@ -792,7 +384,6 @@ void handler_hid_service(const IocFrame *request, IocFrame *reply)
     reply->bytes[IOC_OFF_PAYLOAD + 2u] = hid_input_dropped();
     hid_notify((uint8_t)(mask & ~reply->bytes[IOC_OFF_PAYLOAD]));
 }
-#endif
 
 void handler_unknown(const IocFrame *request, IocFrame *reply)
 {
@@ -965,86 +556,6 @@ void handler_sd_flush(const IocFrame *request, IocFrame *reply)
 
     reply_header(request, reply, RSP_SD_FLUSH, ioc_status_from_sd(st), 0u);
 }
-
-#if IOC_DIAGNOSTIC_BUILD
-/* Accumulated microsecond profile.  Page 0 returns the original six 16-bit
- * millisecond totals; page 1 returns four bulk-TX subphase totals.
- *
- * A separate command rather than more PING fields: PING's payload bytes 4-19
- * carry a test pattern the host echoes back and verifies, and overwriting them
- * would trade an integrity check for a diagnostic. */
-void handler_profile(const IocFrame *request, IocFrame *reply)
-{
-    uint8_t i;
-    uint8_t page = IOC_PROFILE_PAGE_SUMMARY;
-
-    if ((request->bytes[IOC_OFF_LEN] >= 1u) &&
-        (request->bytes[IOC_OFF_PROFILE_CONTROL] == IOC_PROFILE_RESET))
-        uprof_request_reset();
-
-    if (request->bytes[IOC_OFF_LEN] >= 2u)
-        page = request->bytes[IOC_OFF_PROFILE_PAGE];
-
-    /* STORAGE_PROFILE: default and bulk-TX pages retain their layouts. */
-    if (page == IOC_PROFILE_PAGE_SD) {
-        uint16_t value;
-        reply_header(request, reply, RSP_PROFILE, IOC_STATUS_OK, IOC_PROFILE_SD_LEN);
-        reply->bytes[IOC_OFF_SDPROF_VERSION] = IOC_PROFILE_SD_VERSION;
-        reply->bytes[IOC_OFF_SDPROF_FLAGS] = sd_profile_flags;
-        reply_put32(&reply->bytes[IOC_OFF_SDPROF_CALLS], sd_profile_read_calls);
-        reply_put32(&reply->bytes[IOC_OFF_SDPROF_TICKS], sd_profile_read_ticks);
-        value = sd_cache_misses();
-        reply->bytes[IOC_OFF_SDPROF_MISSES] = (uint8_t)value;
-        reply->bytes[IOC_OFF_SDPROF_MISSES + 1u] = (uint8_t)(value >> 8);
-        value = sd_card_read_retries();
-        reply->bytes[IOC_OFF_SDPROF_RETRIES] = (uint8_t)value;
-        reply->bytes[IOC_OFF_SDPROF_RETRIES + 1u] = (uint8_t)(value >> 8);
-        value = sd_card_reinits();
-        reply->bytes[IOC_OFF_SDPROF_REINITS] = (uint8_t)value;
-        reply->bytes[IOC_OFF_SDPROF_REINITS + 1u] = (uint8_t)(value >> 8);
-        return;
-    }
-
-    if (page == IOC_PROFILE_PAGE_BULK_TX) {
-        reply_header(request, reply, RSP_PROFILE, IOC_STATUS_OK,
-                     IOC_PROFILE_BULK_TX_LEN);
-
-        for (i = 0u; i < 4u; i++) {
-            uint16_t ms = uprof_ms((uint8_t)(UPROF_BULK_WAIT + i));
-            reply->bytes[IOC_OFF_PROFILE_0 + (uint8_t)(i * 2u)] =
-                (uint8_t)ms;
-            reply->bytes[IOC_OFF_PROFILE_0 + (uint8_t)(i * 2u) + 1u] =
-                (uint8_t)(ms >> 8);
-        }
-        return;
-    }
-
-    reply_header(request, reply, RSP_PROFILE, IOC_STATUS_OK,
-                 IOC_PROFILE_PAYLOAD_LEN);
-
-    {
-        extern uint16_t svc_calls, svc_aborts;
-        reply->bytes[IOC_OFF_PROFILE_CALLS]      = (uint8_t)svc_calls;
-        reply->bytes[IOC_OFF_PROFILE_CALLS + 1u] = (uint8_t)(svc_calls >> 8);
-        reply->bytes[IOC_OFF_PROFILE_ABORTS]      = (uint8_t)svc_aborts;
-        reply->bytes[IOC_OFF_PROFILE_ABORTS + 1u] = (uint8_t)(svc_aborts >> 8);
-    }
-
-    {
-        const uint8_t *tr = sd_card_trace();
-        uint8_t j;
-        for (j = 0u; j < SD_TRACE_BYTES; j++)
-            reply->bytes[IOC_OFF_PROFILE_SDTRACE + j] = tr[j];
-    }
-
-    for (i = 0u; i < UPROF_PUBLIC_SLOTS; i++) {
-        uint16_t ms = uprof_ms(i);
-        reply->bytes[IOC_OFF_PROFILE_0 + (uint8_t)(i * 2u)]      = (uint8_t)ms;
-        reply->bytes[IOC_OFF_PROFILE_0 + (uint8_t)(i * 2u) + 1u] = (uint8_t)(ms >> 8);
-    }
-}
-#endif /* IOC_DIAGNOSTIC_BUILD */
-
 
 /* ---------------------------------------------------------------------------
  * Volume commands

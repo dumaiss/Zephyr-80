@@ -485,8 +485,7 @@
  * reports decode as the mouse (bit 1), the buttons held now, the buttons
  * pressed since the last read (so a click shorter than the poll still
  * counts), and the X, Y and wheel motion since the last read, each signed
- * 16-bit little-endian and capped at +/-32767 rather than wrapping.  Normal
- * profile only: the diagnostic profile answers RSP_UNKNOWN_COMMAND. */
+ * 16-bit little-endian and capped at +/-32767 rather than wrapping. */
 #define IOC_OFF_HID_MOUSE_FLAGS     (IOC_OFF_PAYLOAD + 0u)
 #define IOC_OFF_HID_MOUSE_BUTTONS   (IOC_OFF_PAYLOAD + 1u)
 #define IOC_OFF_HID_MOUSE_PRESSED   (IOC_OFF_PAYLOAD + 2u)
@@ -497,7 +496,7 @@
 #define IOC_HID_MOUSE_MOUNTED       0x01u
 #define IOC_HID_MOUSE_DECODED       0x02u
 
-/* HID_SERVICE (normal profile). DATA[0] selects /CTSB sources, keyboard
+/* HID_SERVICE. DATA[0] selects /CTSB sources, keyboard
  * bit 0 and mouse bit 1. One byte replaces and echoes the mask. Three
  * bytes request mask, key capacity and take-mouse (0/1). Max 16 keys
  * alone or 13 with mouse. Invalid DATA returns ERROR with no effects.
@@ -560,21 +559,16 @@
 #define IOC_HID_SPEED_LOW          0x01u
 #define IOC_HID_STATUS_PAYLOAD_LEN 26u
 
-/* CMD_HID_STATUS request selects a reply page, like CMD_PROFILE does.  Page 0
- * is the bring-up snapshot above; page 1 is raw controller/stack state, for
- * separating "nothing ever connected" from "connected but never enumerated". */
+/* CMD_HID_STATUS request selects a reply page.  Page 0 is the snapshot above.
+ * Pages 1-5 belonged to the diagnostic firmware, removed 2027-01-01; they are
+ * answered with page 0. */
 #define IOC_OFF_HID_REQ_PAGE       IOC_OFF_PAYLOAD
 #define IOC_HID_PAGE_STATUS        0x00u
-#define IOC_HID_PAGE_USB           0x01u
-#define IOC_HID_PAGE_XFER          0x02u
-#define IOC_HID_PAGE_HUB           0x03u
-#define IOC_HID_PAGE_ENUM          0x04u
-#define IOC_HID_PAGE_HIDCFG        0x05u
 #define IOC_HID_PAGE_GAMEPAD       0x06u
 #define IOC_HID_PAGE_OTHER         0x07u
 
-/* Page 6: stable passive gamepad enumeration state, available in normal and
- * diagnostic firmware.  Unlike pages 1-5, reading it performs no active probe
+/* Page 6: stable passive gamepad enumeration state, which
+ * performs no active probe
  * and depends on no temporary TinyUSB internal trace.  DEVICES and LAST_* are
  * derived from TinyUSB's live non-hub address table; MOUNTS/UNMOUNTS count the
  * optional generic callbacks separately. */
@@ -609,8 +603,7 @@
 #define IOC_HID_GAMEPAD_PAYLOAD_LEN 26u
 
 /* Page 7: the HID interface that is neither the keyboard nor an F310 (a
- * dongle's mouse), raw.  Passive, normal profile only (the diagnostic
- * profile has no flash left and answers page 0).  ADDR 0
+ * dongle's mouse), raw.  Passive.  ADDR 0
  * means none is mounted; REPORTS saturates; LAST is the first 8 bytes of the
  * last report, LEN its full length. */
 #define IOC_OFF_HIDO_PAGE           (IOC_OFF_PAYLOAD + 0u)
@@ -628,181 +621,6 @@
 #define IOC_OFF_HIDO_WHEEL          (IOC_OFF_PAYLOAD + 19u)
 #define IOC_HID_OTHER_PAYLOAD_LEN   21u
 
-#define IOC_OFF_HIDDBG_PAGE        (IOC_OFF_PAYLOAD + 0u)
-#define IOC_OFF_HIDDBG_TASK_LO     (IOC_OFF_PAYLOAD + 1u)
-#define IOC_OFF_HIDDBG_TASK_HI     (IOC_OFF_PAYLOAD + 2u)
-#define IOC_OFF_HIDDBG_INTS_LO     (IOC_OFF_PAYLOAD + 3u)
-#define IOC_OFF_HIDDBG_INTS_HI     (IOC_OFF_PAYLOAD + 4u)
-#define IOC_OFF_HIDDBG_DEVICES     (IOC_OFF_PAYLOAD + 5u)
-#define IOC_OFF_HIDDBG_INT_LEVEL   (IOC_OFF_PAYLOAD + 6u)
-#define IOC_OFF_HIDDBG_CONNECTED   (IOC_OFF_PAYLOAD + 7u)
-#define IOC_OFF_HIDDBG_SPEED       (IOC_OFF_PAYLOAD + 8u)
-#define IOC_OFF_HIDDBG_HIRQ        (IOC_OFF_PAYLOAD + 9u)
-#define IOC_OFF_HIDDBG_MODE        (IOC_OFF_PAYLOAD + 10u)
-#define IOC_OFF_HIDDBG_HRSL        (IOC_OFF_PAYLOAD + 11u)
-#define IOC_OFF_HIDDBG_USBIRQ      (IOC_OFF_PAYLOAD + 12u)
-#define IOC_OFF_HIDDBG_MOUNTED     (IOC_OFF_PAYLOAD + 13u)
-#define IOC_OFF_HIDDBG_EV_ATTACH   (IOC_OFF_PAYLOAD + 14u)
-#define IOC_OFF_HIDDBG_EV_REMOVE   (IOC_OFF_PAYLOAD + 15u)
-#define IOC_OFF_HIDDBG_DEV_DESC    (IOC_OFF_PAYLOAD + 16u)
-#define IOC_OFF_HIDDBG_CFG_DESC    (IOC_OFF_PAYLOAD + 17u)
-#define IOC_OFF_HIDDBG_ENUM_STATE  (IOC_OFF_PAYLOAD + 18u)
-#define IOC_OFF_HIDDBG_ENUM_FAILS  (IOC_OFF_PAYLOAD + 19u)
-#define IOC_OFF_HIDDBG_CTRL_REJ    (IOC_OFF_PAYLOAD + 20u)
-#define IOC_OFF_HIDDBG_HXFRDN      (IOC_OFF_PAYLOAD + 21u)
-#define IOC_OFF_HIDDBG_XFERDONE    (IOC_OFF_PAYLOAD + 22u)
-#define IOC_OFF_HIDDBG_EPNULL      (IOC_OFF_PAYLOAD + 23u)
-#define IOC_OFF_HIDDBG_LASTHRSL    (IOC_OFF_PAYLOAD + 24u)
-#define IOC_OFF_HIDDBG_SETUP_XFER  (IOC_OFF_PAYLOAD + 25u)
-/* At the transport's ceiling: IOC_COMMAND_MAX_DATA is 26. */
-#define IOC_HID_USB_PAYLOAD_LEN    26u
-
-/* Page 2: the state handle_xfer_done() branched on.  Page 1 is full -- the
- * transport caps a reply at IOC_COMMAND_MAX_DATA -- so this is a second page
- * rather than evidence deleted to make room. */
-#define IOC_OFF_HIDX_PAGE          (IOC_OFF_PAYLOAD + 0u)
-#define IOC_OFF_HIDX_HXFR          (IOC_OFF_PAYLOAD + 1u)
-#define IOC_OFF_HIDX_EPDIR         (IOC_OFF_PAYLOAD + 2u)
-#define IOC_OFF_HIDX_PERADDR       (IOC_OFF_PAYLOAD + 3u)
-#define IOC_OFF_HIDX_EPNUM         (IOC_OFF_PAYLOAD + 4u)
-#define IOC_OFF_HIDX_PKTSIZE       (IOC_OFF_PAYLOAD + 5u)
-#define IOC_OFF_HIDX_TOTAL_LO      (IOC_OFF_PAYLOAD + 6u)
-#define IOC_OFF_HIDX_TOTAL_HI      (IOC_OFF_PAYLOAD + 7u)
-#define IOC_OFF_HIDX_XFERRED_LO    (IOC_OFF_PAYLOAD + 8u)
-#define IOC_OFF_HIDX_XFERRED_HI    (IOC_OFF_PAYLOAD + 9u)
-#define IOC_OFF_HIDX_EPSTATE       (IOC_OFF_PAYLOAD + 10u)
-#define IOC_OFF_HIDX_XACTLEN       (IOC_OFF_PAYLOAD + 11u)
-/* 1 = completed (OUT/SETUP), 2 = took xact_out, 3 = re-issued HXFR (IN),
- * 4 = completed (IN), 0 = the branch was never reached. */
-#define IOC_OFF_HIDX_BRANCH        (IOC_OFF_PAYLOAD + 12u)
-#define IOC_OFF_HIDX_HUB_OPEN_EP   (IOC_OFF_PAYLOAD + 13u)
-#define IOC_OFF_HIDX_HUB_PRE_EP    (IOC_OFF_PAYLOAD + 14u)
-#define IOC_OFF_HIDX_HUB_AFTER_OPEN (IOC_OFF_PAYLOAD + 15u)
-#define IOC_OFF_HIDX_SUBMIT_ADDR   (IOC_OFF_PAYLOAD + 16u)
-#define IOC_OFF_HIDX_SUBMIT_EP     (IOC_OFF_PAYLOAD + 17u)
-#define IOC_OFF_HIDX_SETUP         (IOC_OFF_PAYLOAD + 18u)
-#define IOC_HID_XFER_PAYLOAD_LEN   26u
-
-/* Page 3: page byte followed by the 25-byte hub lifecycle trace. */
-#define IOC_OFF_HIDH_PAGE          (IOC_OFF_PAYLOAD + 0u)
-#define IOC_OFF_HIDH_TRACE         (IOC_OFF_PAYLOAD + 1u)
-#define IOC_HID_HUB_TRACE_LEN      25u
-#define IOC_HID_HUB_PAYLOAD_LEN    26u
-
-/* Page 4: downstream enumeration entry.  RET is FFh if the behind-hub branch
- * of enum_new_device() was never reached, FEh if it was reached but hub_port
- * was zero, 00h if hub_port_get_status() refused, 01h if it accepted. */
-#define IOC_OFF_HIDE_PAGE          (IOC_OFF_PAYLOAD + 0u)
-#define IOC_OFF_HIDE_CALLS         (IOC_OFF_PAYLOAD + 1u)
-#define IOC_OFF_HIDE_HUB_ADDR      (IOC_OFF_PAYLOAD + 2u)
-#define IOC_OFF_HIDE_HUB_PORT      (IOC_OFF_PAYLOAD + 3u)
-#define IOC_OFF_HIDE_RET           (IOC_OFF_PAYLOAD + 4u)
-/* ENUMERATING is the live _usbh_data.enumerating_daddr.  FFh means idle and
- * ready for a new attach; anything else means the attach path defers and
- * re-queues, which presents as an unbounded attach count. */
-#define IOC_OFF_HIDE_ENUMERATING   (IOC_OFF_PAYLOAD + 5u)
-#define IOC_OFF_HIDE_DEFERS        (IOC_OFF_PAYLOAD + 6u)
-#define IOC_OFF_HIDE_COMPLETES     (IOC_OFF_PAYLOAD + 7u)
-#define IOC_OFF_HIDE_ATT_ADDR      (IOC_OFF_PAYLOAD + 8u)
-#define IOC_OFF_HIDE_ATT_PORT      (IOC_OFF_PAYLOAD + 9u)
-/* Host-controller stall state.  BUSY is _hcd_data.busy_lock; EPSTATE and
- * EPPKT are the hub's interrupt-IN endpoint (addr 3, ep 1, IN).  State 03h is
- * EP_STATE_ATTEMPT_1 -- armed but never started, and the FRAME retry ignores
- * it because that test is strictly greater than ATTEMPT_1. */
-#define IOC_OFF_HIDE_BUSY          (IOC_OFF_PAYLOAD + 10u)
-#define IOC_OFF_HIDE_EPSTATE       (IOC_OFF_PAYLOAD + 11u)
-#define IOC_OFF_HIDE_EPPKT         (IOC_OFF_PAYLOAD + 12u)
-/* Hub class-driver dispatch.  CBCALLS is hub_xfer_cb() entries -- zero means
- * the completed status transfer never reached the hub driver at all.  ARMCALLS
- * is hub_edpt_status_xfer() calls.  CHANGE is the last status-change byte. */
-#define IOC_OFF_HIDE_HUBCB         (IOC_OFF_PAYLOAD + 13u)
-#define IOC_OFF_HIDE_HUBARM        (IOC_OFF_PAYLOAD + 14u)
-#define IOC_OFF_HIDE_HUBCHANGE     (IOC_OFF_PAYLOAD + 15u)
-/* Endpoint table: allocation failures, slots in use, slots total. */
-#define IOC_OFF_HIDE_EPFAIL        (IOC_OFF_PAYLOAD + 16u)
-#define IOC_OFF_HIDE_EPUSED        (IOC_OFF_PAYLOAD + 17u)
-#define IOC_OFF_HIDE_EPTOTAL       (IOC_OFF_PAYLOAD + 18u)
-/* Endpoint-to-driver binding.  EP2DRV is dev(3)->ep2drv[1][IN]: FFh means the
- * endpoint was never bound to a class driver, so its completions are dropped.
- * FEh means no such device. */
-#define IOC_OFF_HIDE_EP2DRV        (IOC_OFF_PAYLOAD + 19u)
-#define IOC_OFF_HIDE_BINDCALLS     (IOC_OFF_PAYLOAD + 20u)
-#define IOC_OFF_HIDE_BINDDRVID     (IOC_OFF_PAYLOAD + 21u)
-#define IOC_OFF_HIDE_BINDLEN_LO    (IOC_OFF_PAYLOAD + 22u)
-#define IOC_OFF_HIDE_BINDLEN_HI    (IOC_OFF_PAYLOAD + 23u)
-/* Set when desc_itf did not survive a nested driver->open() call. */
-#define IOC_OFF_HIDE_ITFCLOB       (IOC_OFF_PAYLOAD + 24u)
-/* ep2drv[1][OUT].  If the bind wrote here instead of [IN], tu_edpt_dir()
- * returned the wrong direction and the map is written to the wrong slot. */
-#define IOC_OFF_HIDE_EP2DRVOUT     (IOC_OFF_PAYLOAD + 25u)
-#define IOC_HID_ENUM_PAYLOAD_LEN   26u
-
-/* Page 5: the HID class driver's set-config chain.  STATE is the last value
- * process_set_config() was entered with: 0 SET_IDLE, 1 SET_PROTOCOL,
- * 2 GET_REPORT_DESC, 3 COMPLETE, FFh never entered.  ITFNUM and BREQ are read
- * through xfer->setup, a pointer to a caller local -- garbage there sends
- * requests to a nonexistent interface, which a device answers with STALL. */
-#define IOC_OFF_HIDC_PAGE          (IOC_OFF_PAYLOAD + 0u)
-#define IOC_OFF_HIDC_OPEN          (IOC_OFF_PAYLOAD + 1u)
-#define IOC_OFF_HIDC_SETCFG        (IOC_OFF_PAYLOAD + 2u)
-#define IOC_OFF_HIDC_PROC          (IOC_OFF_PAYLOAD + 3u)
-#define IOC_OFF_HIDC_STATE         (IOC_OFF_PAYLOAD + 4u)
-#define IOC_OFF_HIDC_ITFNUM        (IOC_OFF_PAYLOAD + 5u)
-#define IOC_OFF_HIDC_BREQ          (IOC_OFF_PAYLOAD + 6u)
-#define IOC_OFF_HIDC_RESULT        (IOC_OFF_PAYLOAD + 7u)
-#define IOC_OFF_HIDC_MOUNT         (IOC_OFF_PAYLOAD + 8u)
-#define IOC_OFF_HIDC_MOUNTCB       (IOC_OFF_PAYLOAD + 9u)
-#define IOC_OFF_HIDC_MOUNTS        (IOC_OFF_PAYLOAD + 10u)
-#define IOC_OFF_HIDC_DADDR         (IOC_OFF_PAYLOAD + 11u)
-#define IOC_OFF_HIDC_INST          (IOC_OFF_PAYLOAD + 12u)
-#define IOC_OFF_HIDC_PROTO         (IOC_OFF_PAYLOAD + 13u)
-#define IOC_OFF_HIDC_ARM           (IOC_OFF_PAYLOAD + 14u)
-#define IOC_OFF_HIDC_KBDSTATE      (IOC_OFF_PAYLOAD + 15u)
-#define IOC_OFF_HIDC_KBDPKT        (IOC_OFF_PAYLOAD + 16u)
-#define IOC_OFF_HIDC_KBDEP2DRV     (IOC_OFF_PAYLOAD + 17u)
-#define IOC_OFF_HIDC_BUSY          (IOC_OFF_PAYLOAD + 18u)
-#define IOC_OFF_HIDC_EPIN          (IOC_OFF_PAYLOAD + 19u)
-#define IOC_OFF_HIDC_KSUBMIT       (IOC_OFF_PAYLOAD + 20u)
-#define IOC_OFF_HIDC_XFERCB        (IOC_OFF_PAYLOAD + 21u)
-#define IOC_OFF_HIDC_XFERCBEP      (IOC_OFF_PAYLOAD + 22u)
-#define IOC_OFF_HIDC_RPTCB         (IOC_OFF_PAYLOAD + 23u)
-#define IOC_OFF_HIDC_RPTDADDR      (IOC_OFF_PAYLOAD + 24u)
-#define IOC_OFF_HIDC_RPTINST       (IOC_OFF_PAYLOAD + 25u)
-#define IOC_HID_HIDCFG_PAYLOAD_LEN 26u
-
-/* Six 16-bit millisecond totals at bytes 4-15; see timebase.h for the slots. */
-#define IOC_OFF_PROFILE_0        (IOC_OFF_PAYLOAD + 0u)
-#define IOC_OFF_PROFILE_CALLS    (IOC_OFF_PAYLOAD + 12u)
-#define IOC_OFF_PROFILE_ABORTS   (IOC_OFF_PAYLOAD + 14u)
-/* SD CMD0 response trace, 8 bytes.  Carried by PROFILE because PING has no
- * spare bytes and this is a bring-up diagnostic, not a hot-path field.
- * See sd_card.h: all FFh = nothing driving DO; all 00h = DO stuck low; mixed
- * junk = the card IS talking and the fault is clocking or alignment; 01h
- * present = CMD0 actually succeeded and the failure is later. */
-#define IOC_OFF_PROFILE_SDTRACE  (IOC_OFF_PAYLOAD + 16u)
-#define IOC_PROFILE_PAYLOAD_LEN  24u
-/* A one-byte PROFILE request with this value asks for a clean measurement
- * interval.  The reset is deferred until the reply has completely left the
- * command lane, so the reset transaction is not counted in the new interval. */
-#define IOC_OFF_PROFILE_CONTROL  IOC_OFF_PAYLOAD
-#define IOC_OFF_PROFILE_PAGE     (IOC_OFF_PAYLOAD + 1u)
-#define IOC_PROFILE_RESET        0x01u
-#define IOC_PROFILE_PAGE_SUMMARY 0x00u
-#define IOC_PROFILE_PAGE_BULK_TX 0x01u
-#define IOC_PROFILE_BULK_TX_LEN  8u
-
-/* STORAGE_PROFILE temporary page, all multibyte fields little endian.
- * Offsets are mailbox offsets; wire payload starts at mailbox byte 4. */
-#define IOC_PROFILE_PAGE_SD       0x02u
-#define IOC_PROFILE_SD_LEN        16u
-#define IOC_PROFILE_SD_VERSION    1u
-#define IOC_OFF_SDPROF_VERSION    4u
-#define IOC_OFF_SDPROF_FLAGS      5u /* bit 0: recovery/error, timing suspect */
-#define IOC_OFF_SDPROF_CALLS      6u /* uint32 */
-#define IOC_OFF_SDPROF_TICKS     10u /* uint32, nominal 31 kHz */
-#define IOC_OFF_SDPROF_MISSES    14u /* uint16, cumulative wrapping */
-#define IOC_OFF_SDPROF_RETRIES   16u /* uint16, cumulative saturating */
-#define IOC_OFF_SDPROF_REINITS   18u /* uint16, cumulative saturating */
 
 #define RSP_UNKNOWN_COMMAND  0xFE
 
@@ -898,8 +716,8 @@
  *      MAX3421E probe or the HIDSTATUS detail pages 1-5.  Every reply LAYOUT is
  *      unchanged: the retired fields keep their offsets and read zero, so a
  *      tool decodes the same frame either way.  Level 69 says which of those
- *      fields carry real measurements.  Build with IOC_PROFILE=diagnostic to
- *      get level 69 firmware with the full surface.
+ *      fields carry real measurements.  The
+ *      diagnostic profile was removed 2027-01-01: it no longer fit.
  *  70  HID_STATUS page 6 adds passive, production-safe USB/F310 enumeration,
  *      first report-arm, report-count and decoded-latch state.  VID/PID output
  *      storage is persistent so XC8 cannot overlay it across tuh_vid_pid_get().
@@ -931,12 +749,8 @@
  * 76: CMD_RT_CLOCK (50h): the host's real-time interrupt, PWM1 pulsing /NMI
  *     with a lane pause after each pulse (rt_clock.h).  Additive: a host
  *     that never sends it sees no change. */
-/* 77 advertises HID_SERVICE. Diagnostic builds omit mouse decoding. */
-#if IOC_DIAGNOSTIC_BUILD
-#define IOC_FW_LEVEL  76
-#else
+/* 77 advertises HID_SERVICE. */
 #define IOC_FW_LEVEL  77
-#endif
 
 /* PING reply: a snapshot of the power handshake pins.
  *

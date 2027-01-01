@@ -58,3 +58,5 @@ MPLABXLog.xml*
 # extension writes it somewhere else.
 .mplab/
 *.mplab-local.json
+# Products of the diagnostic profile, removed 2027-01-01.
+/build-diagnostic/

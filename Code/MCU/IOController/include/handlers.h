@@ -37,12 +37,10 @@ void handler_profile(const IocFrame *request, IocFrame *reply);
 void handler_hid_status(const IocFrame *request, IocFrame *reply);
 /* HID_INPUT: nonblocking read of translated terminal input. */
 void handler_hid_input(const IocFrame *request, IocFrame *reply);
-#if !IOC_DIAGNOSTIC_BUILD
 void handler_hid_mouse(const IocFrame *request, IocFrame *reply);
 /** Apply a validated notification mask or service selected HID sources.
  * Foreground only. Malformed DATA leaves all HID state intact. */
 void handler_hid_service(const IocFrame *request, IocFrame *reply);
-#endif
 void handler_xfer_status(const IocFrame *request, IocFrame *reply);
 
 /* Unknown command fallback: fills *reply with RSP_UNKNOWN_COMMAND. */

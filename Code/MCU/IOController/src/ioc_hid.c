@@ -172,7 +172,6 @@ static void led_refresh(void)
  * function keys are translated explicitly below. */
 static const uint8_t keycode_ascii[128][2] = { HID_KEYCODE_TO_ASCII };
 
-#if !IOC_DIAGNOSTIC_BUILD
 /* Mouse activity outlives cancelling motion and repeated held reports. */
 static uint8_t mouse_released;
 static bool mouse_active;
@@ -182,7 +181,6 @@ uint8_t hid_pending(void)
 {
     return (uint8_t)((input_count ? 1u : 0u) | (mouse_active ? 2u : 0u));
 }
-#endif
 
 /** Publish the shared active-low level. The host reads SIO1/B RR0
  * bit 5 after resetting external status. A missed edge is harmless.
@@ -200,22 +198,16 @@ uint8_t hid_pending(void)
  */
 static void input_doorbell_update(void)
 {
-#if IOC_DIAGNOSTIC_BUILD
-    CTSB_LAT = (input_count != 0u) ? CTSB_ASSERTED : CTSB_IDLE;
-#else
     /* Keep this a leaf on the TinyUSB callback stack. */
     CTSB_LAT = ((input_count && (notify_mask & 1u)) ||
                 (mouse_active && (notify_mask & 2u))) ? CTSB_ASSERTED : CTSB_IDLE;
-#endif
 }
 
-#if !IOC_DIAGNOSTIC_BUILD
 void hid_notify(uint8_t mask)
 {
     notify_mask = mask;
     input_doorbell_update();
 }
-#endif
 
 static void input_drop(void)
 {
@@ -441,7 +433,6 @@ static void bump(uint8_t *counter)
         (*counter)++;
 }
 
-
 static HidHostStatus controller_status;
 static uint8_t       controller_revision;
 static bool          spi_failed;
@@ -620,110 +611,6 @@ static uint8_t read_revision_at(uint8_t baud)
  * part.  HID_GPOUT_XFER_ERROR if the PIC's own SPI module gave up. */
 #define HID_INT_TEST_USB_ACTIVE 0xFEu
 
-#if IOC_DIAGNOSTIC_BUILD
-/* Active MAX3421E probes and the HIDSTATUS detail-page accessors.
- *
- * The probes write controller registers and change SPI speed, so they can
- * never be part of a passive status: reading the health of the link must not
- * be able to change it.  The accessors exist only to format detail pages 1-5,
- * which are themselves diagnostic-build only. */
-static uint8_t int_drive_test(uint8_t baud)
-{
-    uint8_t result = 0u;
-
-    /* Only meaningful while the controller is otherwise idle.  Once USB is
-     * live, FRAMEIRQ alone asserts INT every millisecond, so the pin no longer
-     * reflects POSINT and this test reports a confident-looking nonsense value
-     * -- it read "02 inverted" the first time a hub attached.  A diagnostic
-     * that lies once the system starts working is worse than one that declines
-     * to answer. */
-    if (controller_status == HID_HOST_CONTROLLER_READY &&
-        hcd_port_connect_status(0u))
-        return HID_INT_TEST_USB_ACTIVE;
-
-    if (!select_full_duplex(baud) ||
-        !reg_write_at(baud, MAX3421_CPUCTL_WRITE, MAX3421_CPUCTL_IE))
-        return HID_GPOUT_XFER_ERROR;
-
-    /* POSINT = 0: negative-edge mode, so the idle level is driven high. */
-    __delay_us(50);
-    result |= (uint8_t)(USB_INT_PORT ? 1u : 0u);
-
-    /* POSINT = 1: positive-edge mode, so the idle level is driven low. */
-    if (!reg_write_at(baud, MAX3421_PINCTL_WRITE,
-                      MAX3421_PINCTL_FDUPSPI | MAX3421_PINCTL_POSINT))
-        return HID_GPOUT_XFER_ERROR;
-
-    __delay_us(50);
-    result |= (uint8_t)(USB_INT_PORT ? 2u : 0u);
-
-    /* Put the pin back to inactive-high, and restore the interrupt enable to
-     * whatever this phase expects rather than unconditionally clearing it.
-     *
-     * Leaving IE clear would mean that merely *running HIDSTAT* silently
-     * disarms /USB_INT once the enumeration phase starts dispatching it -- a
-     * diagnostic that breaks the thing it exists to observe, and one that would
-     * present as "enumeration stops working after you look at it".
-     *
-     * These two values are exactly what hcd_init() leaves behind when the host
-     * is up: PINCTL = _tuh_cfg.pinctl | FDUPSPI and CPUCTL = _tuh_cfg.cpuctl |
-     * IE, both with the configured halves at their default zero. */
-    (void)reg_write_at(baud, MAX3421_PINCTL_WRITE,
-                       (controller_status == HID_HOST_CONTROLLER_READY)
-                           ? MAX3421_PINCTL_RUN : MAX3421_PINCTL_FDUPSPI);
-    (void)reg_write_at(baud, MAX3421_CPUCTL_WRITE,
-                       (controller_status == HID_HOST_CONTROLLER_READY)
-                           ? MAX3421_CPUCTL_IE : 0u);
-
-    /* Briefly leaving level mode above cannot lose an interrupt: clearing
-     * INTLEVEL does not clear the IRQ flags, so restoring it re-asserts INT if
-     * anything was still pending. */
-
-    return result;
-}
-
-static uint8_t gpout_loopback_at(uint8_t baud)
-{
-    uint8_t i;
-    uint8_t fail = 0u;
-    uint8_t bad  = 0u;
-    uint8_t bad_patterns = 0u;
-
-    /* Full duplex first.  In half duplex the read-back cannot return anything
-     * whatever the wiring is like, and the test would blame the board for the
-     * mode it was left in. */
-    if (!select_full_duplex(baud))
-        return HID_GPOUT_XFER_ERROR;
-
-    for (i = 0u; i < (uint8_t)sizeof hid_gpout_patterns; i++) {
-        uint8_t wrote = hid_gpout_patterns[i];
-        uint8_t read_back;
-
-        if (!reg_write_at(baud, MAX3421_IOPINS1_WRITE, wrote) ||
-            !reg_read_at(baud, MAX3421_IOPINS1_READ, &read_back))
-            return HID_GPOUT_XFER_ERROR;
-
-        /* GPIN3-0 share this register and are unconnected here, so they float
-         * and must be masked out before the comparison. */
-        bad = (uint8_t)((read_back ^ wrote) & HID_GPOUT_MASK);
-        if (bad != 0u)
-            bad_patterns++;
-        fail |= bad;
-    }
-
-    /* Pack how many of the eight patterns failed above which bits ever failed.
-     * On a marginal link the OR of the bit masks saturates to 0x0F after a
-     * single glitch and stops distinguishing "one bad byte in sixteen" from
-     * "nothing works"; the pattern count keeps grading it. */
-    fail = (uint8_t)((bad_patterns << 4) | fail);
-
-    /* Park the outputs at zero so the register is left in a known state. */
-    (void)reg_write_at(baud, MAX3421_IOPINS1_WRITE, 0u);
-
-    return fail;
-}
-#endif /* IOC_DIAGNOSTIC_BUILD */
-
 void hid_host_init(void)
 {
     uint8_t slot;
@@ -732,14 +619,12 @@ void hid_host_init(void)
     input_tail               = 0u;
     input_count              = 0u;
     input_drop_count         = 0u;
-#if !IOC_DIAGNOSTIC_BUILD
     notify_mask = 1u;
     mouse_active = false;
     mouse_pressed = mouse_released = mouse_buttons = 0u;
     mouse_pend_x = mouse_pend_y = mouse_pend_wheel = 0;
     other_addr = 0u;
     mouse_decoded = false;
-#endif
     input_doorbell_update();
     caps_lock                = 0u;
     num_lock                 = 1u;   /* keypad numeric at power-on, as before */
@@ -902,276 +787,11 @@ void hid_host_task(void)
  * device_count alone cannot separate those: it only advances on tuh_mount_cb,
  * which fires at the END of enumeration.  A hub that is seen but never
  * enumerated and a hub that is simply not powered both report zero. */
-#if IOC_DIAGNOSTIC_BUILD
-/* TinyUSB bring-up traces.  Declared here only so the HIDSTATUS detail pages
- * can format them; both are diagnostic-build only, so leaving these visible in
- * a normal build would be dead ABI pointing at storage nothing reads. */
-/* Debug taps inside the vendored TinyUSB, see host/usbh.c. */
-extern uint8_t usbh_xc8_ctrl_rejects;
-extern uint8_t usbh_xc8_enum_state;
-extern uint8_t usbh_xc8_enum_fails;
-extern uint8_t usbh_xc8_hxfrdn;
-extern uint8_t usbh_xc8_xferdone;
-extern uint8_t usbh_xc8_epnull;
-extern uint8_t usbh_xc8_lasthrsl;
-extern uint8_t usbh_xc8_setups;
-extern uint8_t  usbh_xc8_d_hxfr;
-extern uint8_t  usbh_xc8_d_epdir;
-extern uint8_t  usbh_xc8_d_peraddr;
-extern uint8_t  usbh_xc8_d_epnum;
-extern uint8_t  usbh_xc8_d_pktsize;
-extern uint16_t usbh_xc8_d_total;
-extern uint16_t usbh_xc8_d_xferred;
-extern uint8_t  usbh_xc8_d_epstate;
-extern uint8_t  usbh_xc8_d_branch;
-extern uint8_t  usbh_xc8_d_xactlen;
-extern uint8_t xc8_saved_hub_ep;
-extern uint8_t usbh_xc8_hub_status_ep_before;
-extern uint8_t usbh_xc8_hub_state_after_open;
-extern uint8_t usbh_xc8_submit_daddr;
-extern uint8_t usbh_xc8_submit_ep;
-extern uint8_t usbh_xc8_last_setup[8];
-extern uint8_t usbh_xc8_hub_trace[HID_HOST_HUB_TRACE_LEN];
-
-extern uint8_t usbh_xc8_hubenum_calls;
-extern uint8_t usbh_xc8_hubenum_addr;
-extern uint8_t usbh_xc8_hubenum_port;
-extern uint8_t usbh_xc8_hubenum_ret;
-extern uint8_t usbh_xc8_defer_count;
-extern uint8_t usbh_xc8_enum_complete;
-extern uint8_t usbh_xc8_att_hub_addr;
-extern uint8_t usbh_xc8_att_hub_port;
-extern uint8_t usbh_xc8_get_enumerating(void);
-extern uint8_t usbh_xc8_hub_cb_calls;
-extern uint8_t usbh_xc8_hub_arm_calls;
-extern uint8_t usbh_xc8_hub_status_change;
-extern uint8_t usbh_xc8_ep_alloc_fail;
-extern uint8_t usbh_xc8_get_ep_used(void);
-extern uint8_t usbh_xc8_get_ep_total(void);
-extern uint8_t  usbh_xc8_bind_calls;
-extern uint8_t  usbh_xc8_bind_drvid;
-extern uint16_t usbh_xc8_bind_drvlen;
-extern uint8_t  usbh_xc8_itf_clobbered;
-extern uint8_t  usbh_xc8_get_ep2drv(uint8_t daddr, uint8_t epnum, uint8_t dir);
-extern uint8_t usbh_xc8_get_busy_lock(void);
-extern uint8_t usbh_xc8_get_ep_state(uint8_t daddr, uint8_t ep_num, uint8_t dir);
-extern uint8_t usbh_xc8_get_ep_pktsize(uint8_t daddr, uint8_t ep_num, uint8_t dir);
-
-extern uint8_t usbh_xc8_hid_open_calls;
-extern uint8_t usbh_xc8_hid_setcfg_calls;
-extern uint8_t usbh_xc8_hid_proc_calls;
-extern uint8_t usbh_xc8_hid_state;
-extern uint8_t usbh_xc8_hid_itfnum;
-extern uint8_t usbh_xc8_hid_breq;
-extern uint8_t usbh_xc8_hid_result;
-extern uint8_t usbh_xc8_hid_mount_calls;
-extern uint8_t usbh_xc8_mountcb_calls;
-extern uint8_t xc8_saved_hid_ep_addr;
-extern uint8_t usbh_xc8_hid_xfercb;
-extern uint8_t usbh_xc8_hid_xfercb_ep;
-extern uint8_t usbh_xc8_hid_xfercb_idx;
-extern uint8_t usbh_xc8_kbd_submits;
-extern uint8_t usbh_xc8_hid_epin_size;
-extern uint8_t usbh_xc8_hid_ep_mps_lo;
-extern uint8_t usbh_xc8_hid_ep_mps_hi;
-extern uint8_t usbh_xc8_hid_epin_after;
-extern uint8_t usbh_xc8_hid_ep_in_after;
-extern uint8_t usbh_xc8_hid_clear_calls;
-#endif /* IOC_DIAGNOSTIC_BUILD */
 static uint8_t rpt_cb_calls;   /* unguarded count of tuh_hid_report_received_cb */
 static uint8_t rpt_daddr = 0xffu;
 static uint8_t rpt_inst  = 0xffu;
 static uint8_t rpt_last_len = 0xffu;   /* len of the most recent completion */
 static uint8_t rpt_zero_len;           /* completions that carried no data */
-
-#if IOC_DIAGNOSTIC_BUILD
-/* Active MAX3421E probes and the HIDSTATUS detail-page accessors.
- *
- * The probes write controller registers and change SPI speed, so they can
- * never be part of a passive status: reading the health of the link must not
- * be able to change it.  The accessors exist only to format detail pages 1-5,
- * which are themselves diagnostic-build only. */
-void hid_host_cfg_debug(HidHostCfg *c)
-{
-    c->open_calls    = usbh_xc8_hid_open_calls;
-    c->setcfg_calls  = usbh_xc8_hid_setcfg_calls;
-    c->proc_calls    = usbh_xc8_hid_proc_calls;
-    c->state         = usbh_xc8_hid_state;
-    c->itf_num       = usbh_xc8_hid_itfnum;
-    c->breq          = usbh_xc8_hid_breq;
-    c->result        = usbh_xc8_hid_result;
-    c->mount_calls   = usbh_xc8_hid_mount_calls;
-    c->mountcb_calls = usbh_xc8_mountcb_calls;
-    c->hid_mounts    = hid_mount_calls;
-    c->hid_daddr     = hid_mount_daddr;
-    c->hid_inst      = hid_mount_inst;
-    c->hid_proto     = hid_mount_proto;
-    c->hid_arm       = hid_arm_ok;
-
-    /* The keyboard sits at address 1 with an interrupt-IN endpoint.  Its
-     * ep2drv entry has never been checked -- only the hub's at address 3 -- and
-     * an unbound endpoint there discards every report exactly the way the hub's
-     * status completions were discarded before level 49. */
-    c->kbd_ep_state = usbh_xc8_get_ep_state(1u, 1u, 1u);
-    c->kbd_ep_pkt   = usbh_xc8_get_ep_pktsize(1u, 1u, 1u);
-    c->kbd_ep2drv   = usbh_xc8_get_ep2drv(1u, 1u, 1u);
-    c->busy_lock    = usbh_xc8_get_busy_lock();
-    /* Actual retained hidh_interface_t field after hidh_open(), not the
-     * descriptor-side capture.  The latter hid a damaged p_hid through level
-     * 60 because the write and immediate readback used the same wrong object. */
-    c->hid_ep_in     = usbh_xc8_hid_ep_in_after;
-    c->kbd_submits   = usbh_xc8_kbd_submits;
-    c->hid_xfercb    = usbh_xc8_hid_xfercb;
-    c->hid_xfercb_ep = usbh_xc8_hid_xfercb_ep;
-    c->rpt_cb_calls  = rpt_cb_calls;
-    /* Raw wMaxPacketSize bytes as hidh_open() read them, so a bad read is
-     * visible rather than inferred.  Expect 08 00 for a boot keyboard. */
-    c->rpt_daddr     = input_put_total;   /* bytes pushed into the queue */
-    c->hid_xfercb_ep = usbh_xc8_hid_epin_after;  /* epin_size right after the write */
-    c->rpt_inst      = input_get_total;   /* bytes pulled out of the queue */
-}
-
-void hid_host_enum_debug(HidHostEnum *e)
-{
-    e->calls    = usbh_xc8_hubenum_calls;
-    e->hub_addr = usbh_xc8_hubenum_addr;
-    e->hub_port = usbh_xc8_hubenum_port;
-    e->ret          = usbh_xc8_hubenum_ret;
-    e->enumerating  = usbh_xc8_get_enumerating();
-    e->defers       = usbh_xc8_defer_count;
-    e->completes    = usbh_xc8_enum_complete;
-    e->att_hub_addr = usbh_xc8_att_hub_addr;
-    e->att_hub_port = usbh_xc8_att_hub_port;
-
-    /* The hub sits at address 3 (CFG_TUH_DEVICE_MAX + 1) and its status change
-     * endpoint is interrupt-IN 1. */
-    e->busy_lock  = usbh_xc8_get_busy_lock();
-    e->ep_state   = usbh_xc8_get_ep_state(3u, 1u, 1u);
-    e->ep_pktsize = usbh_xc8_get_ep_pktsize(3u, 1u, 1u);
-
-    e->hub_cb_calls  = usbh_xc8_hub_cb_calls;
-    e->hub_arm_calls = usbh_xc8_hub_arm_calls;
-    e->hub_change    = usbh_xc8_hub_status_change;
-    e->ep_alloc_fail = usbh_xc8_ep_alloc_fail;
-    e->ep_used       = usbh_xc8_get_ep_used();
-    e->ep_total      = usbh_xc8_get_ep_total();
-    e->ep2drv        = usbh_xc8_get_ep2drv(3u, 1u, 1u);
-    e->bind_calls    = usbh_xc8_bind_calls;
-    e->bind_drvid    = usbh_xc8_bind_drvid;
-    e->bind_drvlen   = usbh_xc8_bind_drvlen;
-    e->itf_clobbered = usbh_xc8_itf_clobbered;
-    e->ep2drv_out    = usbh_xc8_get_ep2drv(3u, 1u, 0u);
-}
-
-void hid_host_xfer_debug(HidHostXfer *x)
-{
-    uint8_t i;
-
-    x->hxfr        = usbh_xc8_d_hxfr;
-    x->ep_dir      = usbh_xc8_d_epdir;
-    x->peraddr     = usbh_xc8_d_peraddr;
-    x->ep_num      = usbh_xc8_d_epnum;
-    x->packet_size = usbh_xc8_d_pktsize;
-    x->total_len   = usbh_xc8_d_total;
-    x->xferred_len = usbh_xc8_d_xferred;
-    x->ep_state    = usbh_xc8_d_epstate;
-    x->xact_len    = usbh_xc8_d_xactlen;
-    x->branch      = usbh_xc8_d_branch;
-    x->hub_open_ep = xc8_saved_hub_ep;
-    x->hub_status_ep_before = usbh_xc8_hub_status_ep_before;
-    x->hub_state_after_open = usbh_xc8_hub_state_after_open;
-    x->submit_daddr = usbh_xc8_submit_daddr;
-    x->submit_ep    = usbh_xc8_submit_ep;
-    for (i = 0u; i < 8u; ++i) {
-        x->setup[i] = usbh_xc8_last_setup[i];
-    }
-}
-
-void hid_host_hub_debug(HidHostHubTrace *trace)
-{
-    uint8_t i;
-
-    for (i = 0u; i < HID_HOST_HUB_TRACE_LEN; ++i) {
-        trace->bytes[i] = usbh_xc8_hub_trace[i];
-    }
-}
-
-void hid_host_debug(HidHostDebug *dbg)
-{
-    bool saved_spi_failed = spi_failed;
-
-    dbg->enum_state   = usbh_xc8_enum_state;
-    dbg->enum_fails   = usbh_xc8_enum_fails;
-    dbg->ctrl_rejects = usbh_xc8_ctrl_rejects;
-    dbg->hxfrdn       = usbh_xc8_hxfrdn;
-    dbg->xferdone     = usbh_xc8_xferdone;
-    dbg->epnull       = usbh_xc8_epnull;
-    dbg->last_hrsl    = usbh_xc8_lasthrsl;
-
-    /* Two counters in one byte: only one payload slot is left (the transport
-     * caps a reply at IOC_COMMAND_MAX_DATA = 26) and both of these are single
-     * digits here.  High nibble = transfers started, low = completions
-     * reported to the host stack. */
-    dbg->setups_xfers = (uint8_t)((usbh_xc8_setups << 4) | (ev_xfer & 0x0fu));
-
-    dbg->task_calls     = usb_task_calls;
-    dbg->int_dispatches = usb_int_dispatches;
-    dbg->device_count   = usb_device_count;
-    dbg->int_level      = USB_INT_PORT ? 1u : 0u;
-
-    if (controller_status != HID_HOST_CONTROLLER_READY) {
-        dbg->port_connected = 0u;
-        dbg->port_speed     = 0xffu;
-        dbg->hirq  = 0u;
-        dbg->mode  = 0u;
-        dbg->hrsl  = 0u;
-        dbg->usbirq = 0u;
-        dbg->mounted_map = 0u;
-        dbg->ev_attach = ev_attach;
-        dbg->ev_remove = ev_remove;
-        dbg->enum_dev_desc = enum_dev_desc;
-        dbg->enum_cfg_desc = enum_cfg_desc;
-        return;
-    }
-
-    /* hcd_port_connect_status() is the driver's own "is anything attached"
-     * answer: it reports MODE.SOFKAENAB, which the CONDET handler sets when it
-     * sees a connection and nothing else ever sets. */
-    /* Which addresses the stack has actually enumerated.
-     *
-     * device_count cannot answer this: usbh.c only calls tuh_mount_cb() for
-     * non-hub devices (see the is_hub_addr() branch at the end of its
-     * enumeration), so a fully working hub leaves that counter at zero.  Hub
-     * addresses start above CFG_TUH_DEVICE_MAX, so with DEVICE_MAX = 2 the hub
-     * is address 3 and bit 2 of this map is the hub's own mount state. */
-    {
-        uint8_t daddr;
-
-        dbg->mounted_map = 0u;
-        for (daddr = 1u; daddr <= (CFG_TUH_DEVICE_MAX + CFG_TUH_HUB); daddr++) {
-            if (tuh_mounted(daddr))
-                dbg->mounted_map |= (uint8_t)(1u << (daddr - 1u));
-        }
-    }
-
-    dbg->ev_attach     = ev_attach;
-    dbg->ev_remove     = ev_remove;
-    dbg->enum_dev_desc = enum_dev_desc;
-    dbg->enum_cfg_desc = enum_cfg_desc;
-
-    dbg->port_connected = hcd_port_connect_status(0u) ? 1u : 0u;
-    dbg->port_speed     = (uint8_t)hcd_port_speed_get(0u);
-
-    /* Read straight from the part.  These are all plain reads -- HIRQ is
-     * write-one-to-clear, so sampling it disturbs nothing. */
-    (void)reg_read_at(HID_SPI_BAUD, MAX3421_HIRQ_READ,   &dbg->hirq);
-    (void)reg_read_at(HID_SPI_BAUD, MAX3421_MODE_READ,   &dbg->mode);
-    (void)reg_read_at(HID_SPI_BAUD, MAX3421_HRSL_READ,   &dbg->hrsl);
-    (void)reg_read_at(HID_SPI_BAUD, MAX3421_USBIRQ_READ, &dbg->usbirq);
-
-    spi_failed = saved_spi_failed;
-}
-#endif /* IOC_DIAGNOSTIC_BUILD */
 
 void hid_host_usb_state(HidHostUsbState *state)
 {
@@ -1253,100 +873,6 @@ uint8_t hid_host_interrupt_level(void)
 {
     return USB_INT_PORT ? 1u : 0u;
 }
-
-#if IOC_DIAGNOSTIC_BUILD
-/* Active MAX3421E probes and the HIDSTATUS detail-page accessors.
- *
- * The probes write controller registers and change SPI speed, so they can
- * never be part of a passive status: reading the health of the link must not
- * be able to change it.  The accessors exist only to format detail pages 1-5,
- * which are themselves diagnostic-build only. */
-/* Read REVISION HID_PROBE_READS times and report a majority verdict.
- *
- * Reporting the last of 64 reads, as this used to, throws away exactly the
- * information a marginal link has to give.  One sample cannot distinguish a
- * dead bus from a bus that is right 95% of the time, and both have now been
- * observed on this board within a minute of each other.
- *
- * So count instead: tally the three legal revision codes, return whichever won
- * and how many of the 64 reads produced it.  That turns "flaky" into a number
- * you can watch while reworking a joint -- 61/64 improving to 64/64 is
- * progress you can see, where a single sample is a coin toss.
- *
- * Majority also identifies the part correctly when noise happens to forge a
- * legal-looking code: 0x01 is both a valid revision and a plausible corruption
- * of 0x13, and only the counts tell them apart. */
-static uint8_t probe_revision_burst(uint8_t baud, uint8_t *match_count)
-{
-    uint8_t i;
-    uint8_t last = 0u;
-    uint8_t n_rev1 = 0u, n_rev2 = 0u, n_rev3 = 0u;
-
-    /* Re-assert full duplex at this rate before reading.  Harmless if the
-     * controller is already configured -- the value written is the same one
-     * hcd_init() writes, because _tuh_cfg.pinctl is left at 0 -- and it keeps
-     * the probe usable on a part that has been power-cycled underneath us.
-     * RES is strapped high on this board, so a power cycle of the mezzanine
-     * 3V3 rail is the only thing that puts PINCTL back to half duplex. */
-    if (!select_full_duplex(baud)) {
-        *match_count = 0u;
-        return 0u;
-    }
-
-    for (i = 0u; i < HID_PROBE_READS; i++) {
-        last = read_revision_at(baud);
-
-        if (last == MAX3421_REVISION_3)      n_rev3++;
-        else if (last == MAX3421_REVISION_2) n_rev2++;
-        else if (last == MAX3421_REVISION_1) n_rev1++;
-    }
-
-    if (n_rev3 != 0u && n_rev3 >= n_rev2 && n_rev3 >= n_rev1) {
-        *match_count = n_rev3;
-        return MAX3421_REVISION_3;
-    }
-    if (n_rev2 != 0u && n_rev2 >= n_rev1) {
-        *match_count = n_rev2;
-        return MAX3421_REVISION_2;
-    }
-    if (n_rev1 != 0u) {
-        *match_count = n_rev1;
-        return MAX3421_REVISION_1;
-    }
-
-    /* Nothing legal in 64 tries.  Hand back the last raw byte, which is the
-     * only thing left that says anything about what the bus is doing. */
-    *match_count = 0u;
-    return last;
-}
-
-void hid_host_probe(HidHostProbe *probe)
-{
-    /* The header promises this call leaves the boot result alone.  The two
-     * helpers below report their own failures through the values they return,
-     * so the shared flag is restored rather than left carrying a fault that
-     * belongs to a diagnostic rather than to start-up. */
-    bool saved_spi_failed = spi_failed;
-
-    probe->revision_125khz = probe_revision_burst(SPI1_BAUD_125KHZ,
-                                                  &probe->matches_125khz);
-    probe->gpout_125khz    = gpout_loopback_at(SPI1_BAUD_125KHZ);
-
-    probe->revision_1mhz   = probe_revision_burst(SPI1_BAUD_1MHZ,
-                                                 &probe->matches_1mhz);
-    probe->gpout_1mhz      = gpout_loopback_at(SPI1_BAUD_1MHZ);
-
-    probe->revision_4mhz   = probe_revision_burst(SPI1_BAUD_4MHZ,
-                                                 &probe->matches_4mhz);
-    probe->gpout_4mhz      = gpout_loopback_at(SPI1_BAUD_4MHZ);
-
-    /* Run at the slowest rate: this one is asking whether the part hears us at
-     * all, so it should not be able to fail for a timing reason. */
-    probe->int_drive       = int_drive_test(SPI1_BAUD_125KHZ);
-
-    spi_failed = saved_spi_failed;
-}
-#endif /* IOC_DIAGNOSTIC_BUILD */
 
 void tuh_event_hook_cb(uint8_t rhport, uint32_t eventid, bool in_isr)
 {
@@ -1618,7 +1144,6 @@ void tuh_hid_umount_cb(uint8_t dev_addr, uint8_t instance)
 
     if (dev_addr == other_addr && instance == other_instance) {
         other_addr = 0u;
-#if !IOC_DIAGNOSTIC_BUILD
         /* Report a final release and keep unread motion across replug. */
         if (mouse_buttons != 0u) {
             mouse_released |= mouse_buttons;
@@ -1627,7 +1152,6 @@ void tuh_hid_umount_cb(uint8_t dev_addr, uint8_t instance)
         mouse_buttons = 0u;
         mouse_decoded = false;
         input_doorbell_update();
-#endif
     }
 
     if (dev_addr == keyboard_addr && instance == keyboard_instance) {
@@ -1656,7 +1180,6 @@ void tuh_hid_umount_cb(uint8_t dev_addr, uint8_t instance)
  */
 static volatile bool reset_combo_seen;
 
-#if !IOC_DIAGNOSTIC_BUILD
 void hid_mouse_take(HidMouseRead *out)
 {
     out->flags   = (uint8_t)((other_addr != 0u ? HID_MOUSE_MOUNTED : 0u) |
@@ -1675,7 +1198,6 @@ void hid_mouse_take(HidMouseRead *out)
     mouse_pend_wheel = 0;
     input_doorbell_update();
 }
-#endif
 
 bool hid_reset_requested(void)
 {
@@ -1860,9 +1382,7 @@ void tuh_hid_report_received_cb(uint8_t dev_addr, uint8_t instance,
         /* The dongle's mouse in report protocol: ID 02, buttons, X and Y as
          * two 12-bit signed fields packed into three bytes (X low byte, X high
          * nibble | Y low nibble, Y high byte), wheel, horizontal scroll.
-         * Anything else is left raw.  Normal profile only, like page 7:
-         * the diagnostic profile has no flash left. */
-#if !IOC_DIAGNOSTIC_BUILD
+         * Anything else is left raw. */
         if (len == MOUSE_REPORT_LEN && report[0] == MOUSE_REPORT_ID) {
             mouse_dx = (uint16_t)report[2] |
                        ((uint16_t)(report[3] & 0x0fu) << 8);
@@ -1900,7 +1420,6 @@ void tuh_hid_report_received_cb(uint8_t dev_addr, uint8_t instance,
             mouse_pend_wheel = (int16_t)mouse_sum;
             input_doorbell_update();
         }
-#endif
     }
 
     /* F310 reports are re-armed by hid_host_task() at the 10 ms deadline.

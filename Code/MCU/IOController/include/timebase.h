@@ -62,8 +62,7 @@ uint16_t timebase_ticks(void);
 #define UPROF_PUBLIC_SLOTS 6u
 #define UPROF_SLOTS   10u
 
-/* timebase_us_init() and timebase_us_now() are NOT gated on the build profile,
- * and are NOT part of the profiler -- which is why they no longer carry its
+/* timebase_us_init() and timebase_us_now() are NOT part of the profiler -- which is why they no longer carry its
  * name.  They were uprof_init() and uprof_now() until an audit found that an
  * instrumentation cleanup trusting the prefix would have deleted the
  * controller's only sub-millisecond clock.  Renaming is the fix: the mistake is
@@ -76,22 +75,9 @@ uint16_t timebase_ticks(void);
  * Compiling it out would either wedge the controller on a host that never
  * arrives or slow down every transfer that succeeds.
  *
- * The accumulation below IS the profiler, and it is gated. */
+ */
 void     timebase_us_init(void);
 uint16_t timebase_us_now(void);
-
-#if IOC_DIAGNOSTIC_BUILD
-
-void     uprof_add(uint8_t slot, uint16_t start);
-uint16_t uprof_ms(uint8_t slot);
-
-/* CMD_PROFILE can request a clean measurement interval.  The reset is applied
- * only after that command's reply and TOTAL bracket have completed, so none of
- * the reset transaction leaks into the following benchmark. */
-void uprof_request_reset(void);
-void uprof_apply_pending_reset(void);
-
-#else
 
 /* The brackets stay in the source, where they document which phase is which,
  * and compile to nothing.  Arguments are consumed so a normal build does not
@@ -101,4 +87,3 @@ void uprof_apply_pending_reset(void);
 #define uprof_request_reset()      ((void)0)
 #define uprof_apply_pending_reset() ((void)0)
 
-#endif
