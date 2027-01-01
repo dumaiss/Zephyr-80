@@ -274,6 +274,24 @@ LunchCrema hardware that aliased `00000h` and `08000h`, so later bitmap rows
 overwrote earlier ones. Diagnostic signature: `exp=12 act=56 @0123` after
 writing `56h` at `08123h`.
 
+### V9958: no second control-port byte right after a register write
+
+A write to a VDP register followed 12 T-states later (1.2 µs at 10 MHz) by the
+next control-port byte is not safe. Now and then the chip takes that byte as one
+more register write. In West of House the R#14 write was followed at once by the
+low address byte, and two values of it did visible damage: `85h` set R#5 to
+`85h`, so the sprite table lay in the text (red blocks, no mouse arrow), and
+`87h` set R#7 to `87h` (teal border). It happened at random, after minutes of
+play, and never in MAME, which does not model the timing.
+
+The fix is 13 T-states more between the two writes (25 T, 2.5 µs), in libgfx
+(`gfx_text.asm`) since SDK 1.0.1; confirmed on the board on 2027-01-01. The
+shortest safe distance was not measured. The simulator of the KonaOS tests
+reports a control byte less than 16 T after a register write.
+
+What found it: log the VDP stream in MAME, replay it with one faulty byte at a
+time, and compare the picture with a photo of the screen.
+
 ### CTC channels are not proven until proven individually
 
 CTC0 at port `40h` in timer mode, `/256`, automatic trigger, constant 217
