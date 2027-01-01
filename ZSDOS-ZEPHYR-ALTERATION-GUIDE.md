@@ -1,5 +1,9 @@
 # Zephyr / ZSDOS Alteration Guide
 
+> **History.** This document is about the earlier machine: CP/M, the memory latch
+> and 512 KiB of SRAM. The system is now KonaOS on the Mk2 board; see the
+> [README](README.md).
+
 > **Audience:** Developers who want to modify the Zephyr-80 operating system,
 > add storage personalities, extend BDOS/native services, alter BIOS behavior,
 > or change the IOC protocol without accidentally breaking CP/M/ZSDOS
