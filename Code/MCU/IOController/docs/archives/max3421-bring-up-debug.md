@@ -3907,6 +3907,7 @@ speed, keyboard and mouse reports, reset combination, unplug and replug.
 
 **Still open.** A static check also found 18 places in the USB code where a called
 function may overwrite a local still in use, the older overlay fault. They did not
-cause this one.
+cause this one. Level 78 fixes all 18, removes the `usbh_xc8_*` trace counters, and
+adds the check to the build (`tools/check_overlays.py`).
 
 See `LESSONS-LEARNED.md` section 3 for how to recognise and find it.

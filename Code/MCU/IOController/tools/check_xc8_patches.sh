@@ -6,10 +6,9 @@
 # build -- it breaks enumeration, intermittently, on hardware.  Converting that
 # into a build error is the whole point of this script.
 #
-# It deliberately checks the CORRECTNESS storage only.  Those seven used to live
-# under the same usbh_xc8_* prefix as 68 trace variables, so a cleanup aimed at
-# "the usbh_xc8_ family" would have taken them out silently.  They are now named
-# xc8_saved_*, which is the real fix; this script is the belt to that braces.
+# Everything named xc8_saved_* is correctness storage.  Calls whose storage is
+# missing are found in the finished build by tools/check_overlays.py; this script
+# names what was lost, before the build.
 # See docs/XC8-PATCHES.md.
 set -eu
 
@@ -40,6 +39,15 @@ check src/class/hid/hid_host.c xc8_saved_hid_itf   "HID object pointer preserved
 check src/class/hid/hid_host.c xc8_saved_hid_ep_addr    "HID endpoint address preserved across endpoint open"
 check src/class/hid/hid_host.c xc8_saved_hid_ep_mps     "HID packet size and boot-report fallback"
 check src/class/hid/hid_host.c xc8_saved_hid_next_desc  "next descriptor pointer preserved across endpoint open"
+check src/class/hid/hid_host.c xc8_saved_hid_report_type   "report descriptor type preserved across endpoint open"
+check src/class/hid/hid_host.c xc8_saved_hid_report_len_lo "report descriptor length preserved across endpoint open"
+check src/class/hid/hid_host.c xc8_saved_hid_desc_itf   "interface descriptor preserved across endpoint open"
+check src/class/hid/hid_host.c xc8_saved_hid_ep_idx     "endpoint counter preserved across endpoint open"
+check src/class/hid/hid_host.c xc8_saved_close_idx      "close loop preserved across the unmount callback"
+check src/class/hid/hid_host.c "p_hid->epin_size = 8;"  "a zero packet size is never submitted"
+check src/host/hub.c           xc8_saved_hub_itf_num    "hub interface number preserved across tuh_edpt_open()"
+check src/host/usbh.c          xc8_saved_open_ep        "endpoint descriptor preserved across tu_edpt_validate()"
+check src/host/usbh.c          xc8_saved_rm_hub_addr    "hub address preserved while a device is removed"
 
 # Structural workarounds that are not variables.
 check src/common/tusb_fifo.h   "defined(__XC8)"        "FIFO bit-fields replaced: XC8 rejects >8-bit bit-field bases"
@@ -61,4 +69,4 @@ if [ "$fail" -ne 0 ]; then
     exit 1
 fi
 
-echo "check_xc8_patches: OK (11 correctness workarounds present)"
+echo "check_xc8_patches: OK (20 correctness workarounds present)"

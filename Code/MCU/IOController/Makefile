@@ -117,9 +117,10 @@ DEFS ?=
 .PHONY: all clean test size force check-xc8-patches
 
 # The TinyUSB XC8 correctness workarounds are checked before anything is built.
-# Seven of them share the usbh_xc8_* prefix with 68 trace variables, so a
-# cleanup or a vendor refresh can remove them without breaking the build -- it
-# breaks enumeration on hardware instead.  See docs/XC8-PATCHES.md.
+# A vendor refresh can lose one without breaking the build -- it breaks
+# enumeration on hardware instead.  After linking, two more checks read the
+# machine code: RAM read from flash, and calls that overwrite variables their
+# caller still needs.  See docs/XC8-PATCHES.md.
 check-xc8-patches:
 	@./tools/check_xc8_patches.sh
 
@@ -131,9 +132,13 @@ $(BUILD_DIR):
 $(FLAGS_STAMP): force | $(BUILD_DIR)
 	@echo '$(DEFS)' | cmp -s - $@ || echo '$(DEFS)' > $@
 
-$(FIRMWARE_HEX): $(FIRMWARE_SRCS) $(FLAGS_STAMP) | $(BUILD_DIR)
+# The headers count too: without them a changed constant left the old hex standing.
+FIRMWARE_HDRS := $(wildcard $(INC_DIR)/*.h) $(shell find $(TINYUSB_DIR)/src third_party/fatfs -name '*.h')
+
+$(FIRMWARE_HEX): $(FIRMWARE_SRCS) $(FIRMWARE_HDRS) $(FLAGS_STAMP) | $(BUILD_DIR)
 	$(XC8) $(XC8FLAGS) $(FATFS_DEFS) $(DEFS) $(FIRMWARE_SRCS) -o $(BUILD_DIR)/$(TARGET)
 	@python3 tools/check_flash_reads.py $(BUILD_DIR)/$(TARGET).s || { rm -f $@; exit 1; }
+	@python3 tools/check_overlays.py $(BUILD_DIR)/$(TARGET) || { rm -f $@; exit 1; }
 
 test:
 	@python3 tools/test_fs2_contract.py

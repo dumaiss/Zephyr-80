@@ -283,7 +283,7 @@
 /* CMD_FS2_READ_RUN: the longest run, read whole into the shared bulk buffer
  * before READY and sent as IOC_FS2_CHUNK_MAX packets. */
 #define IOC_FS2_RUN_MAX                  2048u
-#define IOC_FS2_FILE_SLOTS               4u
+#define IOC_FS2_FILE_SLOTS               8u
 #define IOC_FS2_DIR_SLOTS                1u
 #define IOC_FS2_RESOLVER_COMPONENTS      16u
 
@@ -749,8 +749,8 @@
  * 76: CMD_RT_CLOCK (50h): the host's real-time interrupt, PWM1 pulsing /NMI
  *     with a lane pause after each pulse (rt_clock.h).  Additive: a host
  *     that never sends it sees no change. */
-/* 77 advertises HID_SERVICE. */
-#define IOC_FW_LEVEL  77
+/* 77 advertises HID_SERVICE; 78 has eight FS2 file slots instead of four. */
+#define IOC_FW_LEVEL  78
 
 /* PING reply: a snapshot of the power handshake pins.
  *

@@ -1,4 +1,4 @@
-"""Build an SDK guest and exercise four FILEs through MAME's real IOC core.
+"""Build an SDK guest and exercise eight FILEs through MAME's real IOC core.
 
 Run with --mame, --sdk (an extracted KonaOS SDK), --image (console-serial
 system image) and --output (disposable build/card/log directory).
@@ -40,7 +40,7 @@ def main():
     shutil.copyfile(exe, card / "CAPACITY.EXE")
     data = bytes((i * 13 + (i >> 8) + 7) & 255 for i in range(20004))
     (card / "CAP.BIN").write_bytes(data)
-    expected = "capacity: four FILE cursors, fifth refusal, all-slot reuse PASS"
+    expected = "capacity: eight FILE cursors, ninth refusal, all-slot reuse PASS"
     ok, code, log, command, traces = card_backends.mame_run(
         args.mame, args.image, out / "run", "card-shell", ["-carddir", str(card)],
         120, 180, [("capacity", [expected])], "/> ")

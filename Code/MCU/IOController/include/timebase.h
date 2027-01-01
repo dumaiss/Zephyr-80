@@ -35,55 +35,17 @@ void timebase_poll(void);
  * unsigned subtraction makes elapsed-time comparisons wrap correctly. */
 uint16_t timebase_ticks(void);
 
-#endif /* TIMEBASE_H */
-
 /* ---------------------------------------------------------------------------
- * Controller phase profiler
+ * Sub-millisecond clock
  *
- * Timer3, free running from the nominal 31 kHz LFINTOSC, so one tick is about
- * 32 us and the counter wraps every 2.1 seconds.  Timer1 is deliberately not
- * used here: external_sync.c owns it as the physical RB3/SCK edge counter and
- * reconfigures it during every command transaction.
+ * Timer3, free running from the nominal 31 kHz LFINTOSC: one tick is about
+ * 32 us and the counter wraps every 2.1 seconds.
  *
- * ROLLOVER: any single bracketed span longer than 2.1 seconds is under-reported
- * by a multiple of that.  The SD driver's approximately one-second worst-case
- * initialisation and sub-second write-busy limit both fit inside that period.
+ * bulk_channel.c's wait_for_host_ready() bounds the wait for the host's RTS
+ * with it.  That gives the 500 ms failure contract without adding ~1 ms to
+ * every good transfer, which sampling the 10 ms tick instead would cost.
  * --------------------------------------------------------------------------- */
-#define UPROF_RX      0u   /* clocking the 48-byte receive window          */
-#define UPROF_DECODE  1u   /* frame alignment search and CRC               */
-#define UPROF_DISPATCH 2u  /* handler, including cache lookup and card I/O */
-#define UPROF_SEND    3u   /* clocking the reply frame out                 */
-#define UPROF_BULK    4u   /* the whole bulk-lane phase                    */
-#define UPROF_TOTAL   5u   /* everything, for cross-checking the parts     */
-#define UPROF_BULK_WAIT 6u /* waiting for the host's bulk RTS              */
-#define UPROF_BULK_PREP 7u /* admission, sync and SPI setup before TX      */
-#define UPROF_BULK_DATA 8u /* framed bytes, streaming CRC and final flush  */
-#define UPROF_BULK_DONE 9u /* handshake and state teardown after TX        */
-#define UPROF_PUBLIC_SLOTS 6u
-#define UPROF_SLOTS   10u
-
-/* timebase_us_init() and timebase_us_now() are NOT part of the profiler -- which is why they no longer carry its
- * name.  They were uprof_init() and uprof_now() until an audit found that an
- * instrumentation cleanup trusting the prefix would have deleted the
- * controller's only sub-millisecond clock.  Renaming is the fix: the mistake is
- * no longer available to make.
- *
- * timebase_us_now() is a microsecond time source.  bulk_channel.c's
- * wait_for_host_ready() uses it to bound the wait for the host's RTS: Timer3
- * gives that its 500 ms failure contract without adding ~1 ms to every good
- * transfer, which is what sampling the millisecond tick instead would cost.
- * Compiling it out would either wedge the controller on a host that never
- * arrives or slow down every transfer that succeeds.
- *
- */
 void     timebase_us_init(void);
 uint16_t timebase_us_now(void);
 
-/* The brackets stay in the source, where they document which phase is which,
- * and compile to nothing.  Arguments are consumed so a normal build does not
- * warn about the locals that feed them. */
-#define uprof_add(slot, start)     ((void)(slot), (void)(start))
-#define uprof_ms(slot)             ((void)(slot), (uint16_t)0)
-#define uprof_request_reset()      ((void)0)
-#define uprof_apply_pending_reset() ((void)0)
-
+#endif /* TIMEBASE_H */

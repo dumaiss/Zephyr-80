@@ -36,7 +36,7 @@ int main(void)
 {
     unsigned i;
     uint8_t *d;
-    assert(IOC_FW_LEVEL == 77 && CMD_HID_SERVICE == 0x13 && is_command_class(0x13));
+    assert(IOC_FW_LEVEL >= 77 && CMD_HID_SERVICE == 0x13 && is_command_class(0x13));
     reset();
     service(3, 3, 0, 1, 0);
     EXPECT(0,0,0,0,0,0,0,0,0,0,0,0,0);

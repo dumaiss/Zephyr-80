@@ -314,8 +314,6 @@ static void service_command_request(void)
     bool     have_request;
     bool     dispatched;
     bool     grant;
-    uint16_t t;
-    uint16_t t_total = timebase_us_now();
 
     svc_calls++;
 
@@ -338,14 +336,11 @@ static void service_command_request(void)
         return;
     }
 
-    t = timebase_us_now();
     grant = request.bytes[IOC_OFF_STATUS] == EXTSYNC_REPLY_GRANT;
     request.bytes[IOC_OFF_STATUS] = IOC_STATUS_OK;
     dispatched = dispatch_command(&request, &reply);
-    uprof_add(UPROF_DISPATCH, t);
 
     if (dispatched) {
-        t = timebase_us_now();
         if (!external_sync_send(&reply, grant)) {
             held_grant = command_request_started();
             bulk_channel_cancel();
@@ -355,7 +350,6 @@ static void service_command_request(void)
             svc_aborts++;
             return;
         }
-        uprof_add(UPROF_SEND, t);
 
         /* READY -> BULK.  A handler may have staged a bulk transfer; it runs
          * only now, because the bytes must not be clocked onto SIO1/A until
@@ -363,7 +357,6 @@ static void service_command_request(void)
          *
          * The old PING diagnostic that wrote payload bytes to the controller
          * latch lived here.  It is gone; PING does not touch SPI1. */
-        t = timebase_us_now();
 #if IOC_FS_COMMANDS
         /* A CMD_FS2_READ_RUN run: its remaining packets.  Each waits for
          * the host to release RTS after the last one (RTS is a level), is
@@ -378,11 +371,7 @@ static void service_command_request(void)
 #else
         (void)bulk_channel_run_if_armed();
 #endif
-        uprof_add(UPROF_BULK, t);
     }
-
-    uprof_add(UPROF_TOTAL, t_total);
-    uprof_apply_pending_reset();
 }
 
 int main(void)

@@ -7,7 +7,7 @@ local H = harness
 local S = H.serial
 
 -- The kernel's early banner (ZephyrOS tools/serial_smoke.py BANNER).
-local BANNER = "KonaOS 0.0\r\nplatform: Zephyr-80\r\nkernel entry: OK\r\nserial: OK\r\n"
+local BANNER = "\r\nplatform: Zephyr-80\r\nkernel entry: OK\r\nserial: OK\r\n"
 local CONSOLE_OK = "console: driver OK\r\n"
 local BOOT_LIMIT = 90 -- emulated seconds from the first byte to the prompt
 

@@ -188,7 +188,7 @@ PACED_ONLY = ("sio1-lanes", "ioc-timing")
 OPTIONAL = {"acceptance": ("zexdoc",)}
 
 DEFAULT_PROMPT = "/system> "
-BANNER = b"KonaOS 0.0\r\nplatform: Zephyr-80\r\nkernel entry: OK\r\nserial: OK\r\n"
+BANNER = b"\r\nplatform: Zephyr-80\r\nkernel entry: OK\r\nserial: OK\r\n"
 
 
 def sha(path):

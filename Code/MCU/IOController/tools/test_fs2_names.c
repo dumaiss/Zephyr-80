@@ -125,6 +125,7 @@ static uint8_t unlink83(const char *n) { return named(handler_fs2_unlink, n); }
 int main(int argc, char **argv)
 {
     uint16_t a, b, c, d, i;
+    uint16_t more[IOC_FS2_FILE_SLOTS];
     DWORD before, after;
     FATFS *fs;
 
@@ -175,12 +176,17 @@ int main(int argc, char **argv)
     for (i = 0u; i < 41u; ++i)
         check(get(b, 2u, (uint32_t)i * 512u, 512u) == 0u, "W.BIN reads back");
 
-    /* Four handles on one file: all close, all four slots come back. */
+    /* Every slot on one file: all close, and all come back. */
     a = open_ro("W.BIN"); c = open_ro("W.BIN"); d = open_ro("W.BIN");
-    check(a != 0u && c != 0u && d != 0u && open_ro("W.BIN") == 0u, "four slots");
+    check(a != 0u && c != 0u && d != 0u, "four slots");
+    for (i = 4u; i < IOC_FS2_FILE_SLOTS; ++i)
+        check((more[i] = open_ro("W.BIN")) != 0u, "the other slots");
+    check(open_ro("W.BIN") == 0u, "no slot beyond the last");
     check(unlink83("W.BIN") == 0u, "UNLINK W.BIN");
     check(get(a, 2u, 0u, 1u) == GONE && get(b, 2u, 0u, 1u) == GONE &&
           get(c, 2u, 0u, 1u) == GONE && get(d, 2u, 0u, 1u) == GONE, "four closed");
+    for (i = 4u; i < IOC_FS2_FILE_SLOTS; ++i)
+        check(get(more[i], 2u, 0u, 1u) == GONE, "the others closed");
     named(handler_fs2_push, "SUB");
     check(unlink83("D.BIN") == 0u, "UNLINK SUB/D.BIN");
     call(handler_fs2_root);

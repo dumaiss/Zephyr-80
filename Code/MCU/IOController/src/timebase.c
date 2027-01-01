@@ -44,16 +44,12 @@ uint16_t timebase_ticks(void)
 }
 
 /* ---------------------------------------------------------------------------
- * Microsecond phase profiler.  See timebase.h.
+ * Sub-millisecond clock.  See timebase.h.
  * --------------------------------------------------------------------------- */
 
 void timebase_us_init(void)
 {
-    /* Timer1 belongs to external_sync.c: it is reconfigured to count physical
-     * RB3/SCK edges on every command transaction.  Sharing it made every
-     * profile bracket that crossed a receive or reply deterministic nonsense.
-     *
-     * Timer3 is otherwise unused.  LFINTOSC gives about 31 kHz (32 us/tick)
+    /* Timer3 is otherwise unused.  LFINTOSC gives about 31 kHz (32 us/tick)
      * and a 2.1 second 16-bit period, long enough for SD initialisation and the
      * card's worst permitted write-busy interval without rollover. */
     T3CON = 0x00;             /* stop while reconfiguring */

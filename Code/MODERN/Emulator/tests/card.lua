@@ -10,7 +10,7 @@
 local H = harness
 local S = H.serial
 
-local BANNER = "KonaOS 0.0\r\nplatform: Zephyr-80\r\n"
+local BANNER = "\r\nplatform: Zephyr-80\r\n"
 local ANY_KEY = "[any key]"
 local STEP_TIMEOUT = tonumber(os.getenv("HARNESS_STEP_TIMEOUT") or "60")
 

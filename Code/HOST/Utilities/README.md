@@ -134,7 +134,7 @@ host deblock line: 1024 laps × 4 records = 4096 fn-20 reads through the full
 transactions. It reports elapsed time, ms/record, and the deblock
 hit/miss/IOCALL/IOCBULK deltas that prove the run really was hit-only.
 
-### Raw mode and `/P` need diagnostic firmware; the plain file modes do not
+### Raw mode and `/P` needed diagnostic firmware; the plain file modes do not
 
 `SDBENCH` with no arguments, and `BULK`, `SDBLK` and `SDWRITE`, are built on
 `CMD_PROFILE`, `CMD_BULK_TEST` and the raw 512-byte SD commands. **A normal
@@ -143,11 +143,10 @@ that profile, and they are answered with `RSP_UNKNOWN_COMMAND`. That is not a
 fault and not a link problem; `BULK` reports it as `profile error 0xf1`, which
 is simply "the reply class was not `RSP_PROFILE`".
 
-To run them, reflash with the diagnostic profile:
-
-```sh
-cd ../../MCU/IOController && make IOC_PROFILE=diagnostic
-```
+The diagnostic profile that served them was removed from the firmware on
+2027-01-01, because it no longer fitted in the chip. Its last version is in the
+git history, before commit `7fcfdb1`. So raw mode and `/P` no longer run on
+current firmware.
 
 **The read-only file modes need none of that.** They time on the Z80 with the
 CTC and use only production BDOS, native FS2, and filesystem commands, which

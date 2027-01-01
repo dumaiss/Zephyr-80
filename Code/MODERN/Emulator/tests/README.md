@@ -281,7 +281,7 @@ before it. `sio1-lanes:PROBE` selects probes.
 
 | Probe | Proof |
 |---|---|
-| `exchange` | LINK_SYNC with Enter Hunt, then three PINGs: echo, level 77, power 6Fh, service counters +1 each, no abort; READY (`/DCDB`) low while a request is served; the capture loop finds the FIFO empty before every reply byte (the receiver is paced by the lane) |
+| `exchange` | LINK_SYNC with Enter Hunt, then three PINGs: echo, level 78, power 6Fh, service counters +1 each, no abort; READY (`/DCDB`) low while a request is served; the capture loop finds the FIFO empty before every reply byte (the receiver is paced by the lane) |
 | `hunt` | after a channel reset the receiver hunts: a PING is served (its counter shows it) but never received, since `/SYNCB` stays low; LINK_SYNC's edge resynchronises the lane |
 | `underrun` | a request stalled 60 µs after its fifth byte latches Tx underrun (RR0 D6) and gets no reply; the next PING succeeds and reports one abort |
 | `early` | a second request issued straight after the first waits on READY; the first reply fills the FIFO meanwhile, the bounded drain removes four stale bytes and the capture finds the second reply |
@@ -300,7 +300,7 @@ are the data writes while the transmitter is enabled for a request, reply bytes
 the data reads after its release). Every request must parse and receive a
 CRC-valid reply with its sequence, the first exchange of each boot must be
 LINK_SYNC armed with Enter Hunt and be the only one, KonaOS must send a PING
-answered with level 77 and the synchronised link bit, and no WR1 write may be
+answered with level 78 and the synchronised link bit, and no WR1 write may be
 nonzero. ZSDOS sends no PING.
 
 ## IOC core probes
@@ -310,7 +310,7 @@ nonzero. ZSDOS sends no PING.
 
 | Probe | Proof |
 |---|---|
-| `core` | `ioc_core/ioc_core_test.cpp`, built with the core source and run on the host: every request a complete packet in a 36-byte window, every reply encoded, CRC-checked and decoded again, bulk packets and capture windows built as the lanes carry them, expected values from the firmware source. Its thirteen tests: framing (bad CRC, length, truncation, unadmitted class, nonzero STATUS, idle window, a valid frame after a broken one, counters, no stale bytes), the transport-level classes (diagnostic classes FEh, LINK_SYNC, RESET without a reply), the empty socket for every class, four-FILE capacity (fifth refusal, every-slot cookie reuse, reset/media/unlink turnover), FS2 reads (EOF, ranges, runs of 512-byte packets, wrong cookie, stale generation after FS2_RESET, a removed card noticed at its first failing access, a disk error), directories and the 16-component resolver, bad names and refused requests leaving the media unchanged, FS2 writes (DONE, partial, wrong SEQ or TYPE, late marker, no host, underrun under the CRC bypass, reset mid-transfer, truncate, full volume, namespace commands), the `/SHARED` family, records, blocks and volumes (raw, auto-mount, file images, ranges, folder media), the HID input queue (partial dequeue, doorbell, overflow) and save registration |
+| `core` | `ioc_core/ioc_core_test.cpp`, built with the core source and run on the host: every request a complete packet in a 36-byte window, every reply encoded, CRC-checked and decoded again, bulk packets and capture windows built as the lanes carry them, expected values from the firmware source. Its thirteen tests: framing (bad CRC, length, truncation, unadmitted class, nonzero STATUS, idle window, a valid frame after a broken one, counters, no stale bytes), the transport-level classes (diagnostic classes FEh, LINK_SYNC, RESET without a reply), the empty socket for every class, eight-FILE capacity (ninth refusal, every-slot cookie reuse, reset/media/unlink turnover), FS2 reads (EOF, ranges, runs of 512-byte packets, wrong cookie, stale generation after FS2_RESET, a removed card noticed at its first failing access, a disk error), directories and the 16-component resolver, bad names and refused requests leaving the media unchanged, FS2 writes (DONE, partial, wrong SEQ or TYPE, late marker, no host, underrun under the CRC bypass, reset mid-transfer, truncate, full volume, namespace commands), the `/SHARED` family, records, blocks and volumes (raw, auto-mount, file images, ranges, folder media), the HID input queue (partial dequeue, doorbell, overflow) and save registration |
 | `konaos` | the production KonaOS image boots for 10 emulated seconds: each of its requests gets its class's reply with the empty-socket status, FS2_RESET generations count from 2, and the bulk lane's data port is never touched |
 | `zsdos` | the same for the ZSDOS image over 8 emulated seconds |
 
@@ -321,8 +321,8 @@ part of the emulator. The build command and the test's output are in the probe's
 
 The standalone `ioc_core/capacity.py` probe builds `capacity.c` with an extracted
 SDK and runs it on a disposable card folder through the existing serial shell
-harness. It holds four FILEs, checks independent divergent cursors across shared
-ring eviction, requires fifth-open `EMFILE`, then closes/reuses every slot and
+harness. It holds eight FILEs, checks independent divergent cursors across shared
+ring eviction, requires ninth-open `EMFILE`, then closes/reuses every slot and
 checks the card bytes remain unchanged. For example:
 
 ```sh

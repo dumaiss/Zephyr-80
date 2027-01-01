@@ -42,7 +42,7 @@ with no `-card` or `-carddir` media: the firmware with no card in the socket
 
 | Class | Reply | Behaviour | Empty socket | Served from |
 |---|---|---|---|---|
-| 01h PING | 81h | echo of DATA 0–15, level 77, power byte (6Fh synced, 2Fh not), service and abort counters | 00h | core |
+| 01h PING | 81h | echo of DATA 0–15, level 78, power byte (6Fh synced, 2Fh not), service and abort counters | 00h | core |
 | 02h RESET | none | the machine resets 10 ms later (`handler_reset`); READY stays low | — | core |
 | 03h SD_READ | 83h | first 16 bytes of card block 0; on failure 8 SD-trace bytes, which read zero (no SPI trace is modelled) | 15h | card media |
 | 04h, 05h, 07h, 0Bh | FEh | BULK_TEST, SD_READ_BULK, SD_WRITE_BULK, PROFILE are diagnostic-profile classes: admitted, then unknown | 02h | core |
@@ -170,4 +170,4 @@ degraded, no resets counted), the power handshake beyond PING's idle byte, USB
 below the HID usages ([the USB keyboard](zephyr80-keyboard.md#not-modelled),
 [the mouse and controllers](zephyr80-input.md#not-modelled)).
 
-FS2 CAPS reports four FILE slots and one directory slot. Four independent slot/cookie tokens are admitted; a fifth open is refused until a slot closes. Reset, media invalidation and namespace close-all traverse all four slots.
+FS2 CAPS reports eight FILE slots and one directory slot (four up to firmware level 77). Eight independent slot/cookie tokens are admitted; a ninth open is refused until a slot closes. Reset, media invalidation and namespace close-all traverse all eight slots.

@@ -22,7 +22,7 @@ void framing()
 	reply_t r = t.serve(cat({ { 0xff, 0x00, 0x13, 0xa5 }, packet(0x01, 7, ping_data) }));
 	check(r.answered && r.cls == 0x81 && r.seq == 7 && r.status == 0 && r.data.size() == 26, "PING after leading bytes");
 	check(bytes(r.data.begin(), r.data.begin() + 16) == ping_data, "PING echoes DATA 0-15");
-	check(r.data[16] == 77 && r.data[17] == 0x6f, "PING level 77, power 6Fh (handler_ping)");
+	check(r.data[16] == 78 && r.data[17] == 0x6f, "PING level 78, power 6Fh (handler_ping)");
 	check(r.u16_at(18) == 1 && r.u16_at(20) == 0, "PING counters calls 1 aborts 0 (svc_calls/svc_aborts)");
 
 	// Malformed windows are dropped without a reply and counted as aborts.
@@ -133,8 +133,8 @@ void empty_socket()
 
 	r = t.cmd(0x30);
 	check(r.cls == 0xb0 && r.status == 0 && r.data.size() == 14 && r.data[0] == 1 && r.data[1] == 1 && r.u16_at(2) == 0x1ffe &&
-			r.u32_at(4) == 1 && r.u16_at(8) == 512 && r.data[10] == 4 && r.data[11] == 1 && r.data[12] == 16 && r.data[13] == 2,
-			"FS2_CAPS: version 1, flags 1FFEh, generation 1, chunk 512, 4 files, 1 dir, 16 components, 2-byte tokens");
+			r.u32_at(4) == 1 && r.u16_at(8) == 512 && r.data[10] == 8 && r.data[11] == 1 && r.data[12] == 16 && r.data[13] == 2,
+			"FS2_CAPS: version 1, flags 1FFEh, generation 1, chunk 512, 8 files, 1 dir, 16 components, 2-byte tokens");
 	r = t.cmd(0x31);
 	check(r.cls == 0xb1 && r.u32_at(0) == 1, "FS2_GENERATION 1");
 	r = t.cmd(0x32);
@@ -209,18 +209,18 @@ void fs2_capacity()
 	};
 	for (unsigned round = 0; round < 3; ++round)
 	{
-		std::array<u16, 4> tokens;
-		for (unsigned i = 0; i < 4; ++i)
+		std::array<u16, 8> tokens;
+		for (unsigned i = 0; i < 8; ++i)
 		{
 			auto r = open();
-			check(r.status == 0, "four OPEN_RO accepted");
+			check(r.status == 0, "eight OPEN_RO accepted");
 			tokens[i] = r.u16_at(0);
-			check((tokens[i] & 255) == i + 1, "each of four token slots used");
+			check((tokens[i] & 255) == i + 1, "each of eight token slots used");
 		}
-		check(open().status == 0x48, "fifth OPEN_RO refused");
-		for (unsigned i = 0; i < 4; ++i)
-			read(tokens[i], i * 256);
-		for (unsigned i = 0; i < 4; ++i)
+		check(open().status == 0x48, "ninth OPEN_RO refused");
+		for (unsigned i = 0; i < 8; ++i)
+			read(tokens[i], i * 128);
+		for (unsigned i = 0; i < 8; ++i)
 		{
 			check(t.cmd(0x37, le16(tokens[i])).status == 0, "CLOSE each slot");
 			auto r = open();
@@ -238,7 +238,7 @@ void fs2_capacity()
 			t.media.present = true;
 		}
 		else
-			check(t.cmd(0x41, name11("FOUR", "BIN")).status == 0, "UNLINK closes all four handles on the file");
+			check(t.cmd(0x41, name11("FOUR", "BIN")).status == 0, "UNLINK closes all eight handles on the file");
 		check(t.media.open_objects() == 0, "all-slot turnover closes backend contexts");
 		for (auto token : tokens)
 		{

@@ -82,10 +82,6 @@ static uint8_t rx_window[EXTSYNC_RX_WINDOW_BYTES];
  * the sync-establishing branch. */
 static bool link_synced;
 
-#define edge_counter_init()  ((void)0)
-#define edge_counter_start() ((void)0)
-#define edge_counter_stop()  ((uint16_t)0)
-
 static void sync_release(void)
 {
     LINK_SYNC_LAT = SYNCB_IDLE;
@@ -578,15 +574,12 @@ void external_sync_init(void)
      * manual requires ("the SYNC input must be held Low until character
      * synchronization is lost"). */
     link_synced = false;
-    edge_counter_init();
     sync_release();
 }
 
 bool external_sync_receive(IocFrame *frame)
 {
     uint8_t i;
-    uint16_t t_rx;
-    uint16_t t_dec;
     bool     ok;
 
     /* Receive needs no intra-byte GPIO at all: MOSI just idles marking, which
@@ -595,33 +588,26 @@ bool external_sync_receive(IocFrame *frame)
     /* Park HIGH before selecting the SIO.  The gated SIO clock is already high
      * through its pull-up, so enabling the '125 now produces no transition. */
     LINK_CLK_LAT = 1;
-    edge_counter_start();
     bus_select_siob();
 
     sio_link_set_baud(EXTSYNC_SPI_BAUD);
     sio_link_clear_fifos();
     sio_link_pins_to_spi();
-    t_rx = timebase_us_now();
     for (i = 0u; i < EXTSYNC_RX_WINDOW_BYTES; i++) {
         if (!sio_link_exchange(0xFFu, &rx_window[i])) {
             /* Give the pins and the bus back before bailing out, or the next
              * transaction starts with RB1/RB3 still routed to the module. */
             sio_link_pins_to_lat();
-            (void)edge_counter_stop();
             bus_release_siob();
             return false;
         }
         sio_link_byte_gap();
     }
     sio_link_pins_to_lat();
-    (void)edge_counter_stop();
-    uprof_add(UPROF_RX, t_rx);
 
     bus_release_siob();
 
-    t_dec = timebase_us_now();
     ok = copy_received_frame(frame);
-    uprof_add(UPROF_DECODE, t_dec);
 
     return ok;
 }
@@ -678,7 +664,6 @@ bool external_sync_send(const IocFrame *frame, bool grant)
     /* Match the gated clock's pulled-up level before enabling its buffer. */
     LINK_CLK_LAT  = 1;
     LINK_DOUT_LAT = 1;
-    edge_counter_start();
     bus_select_siob();
 
     if (!link_synced) {
@@ -748,7 +733,6 @@ bool external_sync_send(const IocFrame *frame, bool grant)
      * next packet's A5/5A marker search. */
     (void)sio_link_exchange(0xFFu, &discard);
     sio_link_pins_to_lat();
-    (void)edge_counter_stop();
 
     /* /SYNCB is NOT released here.  It was, and that single line defeated the
      * whole persistent-sync change: the establishing reply delivered the falling

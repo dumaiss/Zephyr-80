@@ -517,14 +517,11 @@ static bool bulk_run_send(void)
     uint16_t packet_length;
     uint16_t crc;
     uint16_t remaining;
-    uint16_t t;
     const uint8_t *payload;
     uint8_t  discard;
     uint8_t  guard;
     uint8_t  value;
     bool     ok = true;
-
-    t = timebase_us_now();
 
     /* Advertise RX admission and mark the bulk phase live.  Auto Enables is
      * off, so these are status levels; they never disable the host receiver. */
@@ -593,9 +590,6 @@ static bool bulk_run_send(void)
     sio_link_set_baud(BULK_SPI_BAUD);
     sio_link_clear_fifos();
     sio_link_pins_to_spi();
-
-    uprof_add(UPROF_BULK_PREP, t);
-    t = timebase_us_now();
 
     /* Always send the complete marker as ordinary aligned packet bytes.
      *
@@ -680,9 +674,6 @@ static bool bulk_run_send(void)
     (void)sio_link_exchange(0xFFu, &discard);
     sio_link_pins_to_lat();
 
-    uprof_add(UPROF_BULK_DATA, t);
-    t = timebase_us_now();
-
     /* /SYNCA is NOT released.  Dropped once by the hand-clocked byte above and
      * held for the life of the link, as the SIO manual requires of an External
      * Sync input.  Releasing it here per transfer is what made the bit-banged
@@ -703,8 +694,6 @@ static bool bulk_run_send(void)
      * bulk_run_receive(), which defers DONE until the commit has run. */
     last_xfer_id = armed_xfer_id;
     last_status  = ok ? IOC_STATUS_OK : IOC_STATUS_BULK_FAIL;
-
-    uprof_add(UPROF_BULK_DONE, t);
 
     return ok;
 }
@@ -816,7 +805,6 @@ static bool bulk_run_receive(void)
 
     /* bit_index names LEN_LO, immediately after A5 5A. */
     {
-
         declared = rx_wire_byte(bit_index);
         declared |= (uint16_t)rx_wire_byte((uint16_t)(bit_index + 8u)) << 8;
         type = rx_wire_byte((uint16_t)(bit_index + 16u));
@@ -913,20 +901,15 @@ void bulk_channel_cancel(void)
 
 bool bulk_channel_run_if_armed(void)
 {
-    uint16_t t;
-
     if (armed_length == 0u)
         return true;
 
     /* READY has gone out; wait for the host to say it is ready to move bytes.
      * Same signal in both directions: RTS on channel A. */
-    t = timebase_us_now();
     if (!wait_for_host_ready()) {
-        uprof_add(UPROF_BULK_WAIT, t);
         bulk_channel_cancel();
         return false;
     }
-    uprof_add(UPROF_BULK_WAIT, t);
 
     if (armed_dir == BULK_DIR_Z80_TO_MCU)
         return bulk_run_receive();

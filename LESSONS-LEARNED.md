@@ -91,7 +91,7 @@ silently on hardware rather than at build time:
 | Was named | Actually is | Now named |
 |---|---|---|
 | `sio0b_record_rx_diag` | Also clears the SIO0/B receive-error latch — the only thing that does | `sio0b_clear_rx_error` |
-| `usbh_xc8_*` (seven of them) | Live state preserved across nested calls XC8's overlay clobbers, sharing a prefix with 68 real traces | `xc8_saved_*` |
+| `usbh_xc8_*` (seven of them) | Live state preserved across nested calls XC8's overlay clobbers, sharing a prefix with 68 real traces | `xc8_saved_*`. Three more turned up when the traces were removed: `usbh_xc8_hid_report_type`, `_len_lo`, `_len_hi` |
 | `uprof_now()` / `uprof_init()` | The microsecond time source behind the Bulk lane's bounded wait | `timebase_us_now()` / `timebase_us_init()` |
 | `HidHostUsbState` | Backs the passive status page in every build | unchanged — the name does not claim otherwise |
 
@@ -306,6 +306,13 @@ deliberately so that a hardware call-stack overflow resets the device instead of
 corrupting a return address — turning an unprovable property into a visible
 failure. Since the controller drives the host reset pair, that failure presents
 as **the whole machine rebooting continuously with nothing on the console**.
+
+**The build now looks for this.** `tools/check_overlays.py` reads the finished
+machine code and refuses a firmware in which a call overwrites variables its
+caller still needs. On firmware 77 it found 18 such calls that nobody had noticed.
+One cleared memory through a damaged pointer on every USB unplug. The cure is a
+`static` variable that holds the value across the call. Expect the check to fire
+when a function with a callback grows, and do not silence it.
 
 ### Never return a pointer that may address either RAM or program memory
 

@@ -134,14 +134,25 @@ static uint8_t gamepad_slot_for(uint8_t dev_addr, uint8_t instance)
     return GAMEPAD_SLOT_NONE;
 }
 
+/* The mount and unmount callbacks below run from TinyUSB's function-pointer
+ * tables.  XC8 does not see those calls, and places the locals of a caller and
+ * of a function it calls on top of each other.  What has to outlive a call is
+ * therefore static here (docs/XC8-PATCHES.md).  They run from the main loop
+ * only, and never inside one another. */
 static void gamepad_unmount(uint8_t dev_addr, uint8_t instance,
                             bool match_instance)
 {
-    uint8_t slot;
+    static uint8_t slot;
+    static uint8_t addr;
+    static uint8_t inst;
+    static bool    match;
 
+    addr  = dev_addr;
+    inst  = instance;
+    match = match_instance;
     for (slot = 0u; slot < CONTROLLER_LATCH_PORTS; slot++) {
-        if (gamepad_addr[slot] == dev_addr &&
-            (!match_instance || gamepad_instance[slot] == instance)) {
+        if (gamepad_addr[slot] == addr &&
+            (!match || gamepad_instance[slot] == inst)) {
             gamepad_addr[slot]           = 0u;
             gamepad_instance[slot]       = 0u;
             gamepad_report_pending[slot] = false;
@@ -1021,14 +1032,17 @@ void tuh_mount_cb(uint8_t dev_addr)
 
 void tuh_umount_cb(uint8_t dev_addr)
 {
+    static uint8_t addr;
+
     if (usb_device_count != 0u)
         usb_device_count--;
     if (usb_unmount_count != 0xffu)
         usb_unmount_count++;
 
+    addr = dev_addr;
     gamepad_unmount(dev_addr, 0u, false);
 
-    if (dev_addr == keyboard_addr) {
+    if (addr == keyboard_addr) {
         keyboard_addr    = 0u;
         keyboard_reports = 0u;
         keyboard_speed   = 0xffu;
@@ -1041,7 +1055,7 @@ void tuh_hid_mount_cb(uint8_t dev_addr, uint8_t instance,
                       uint8_t const *report_desc, uint16_t desc_len)
 {
     uint8_t i;
-    uint8_t slot;
+    static uint8_t slot;    /* static: see gamepad_unmount() */
 
     (void)report_desc;
     (void)desc_len;
@@ -1140,9 +1154,14 @@ void tuh_hid_mount_cb(uint8_t dev_addr, uint8_t instance,
 
 void tuh_hid_umount_cb(uint8_t dev_addr, uint8_t instance)
 {
+    static uint8_t addr;
+    static uint8_t inst;
+
+    addr = dev_addr;
+    inst = instance;
     gamepad_unmount(dev_addr, instance, true);
 
-    if (dev_addr == other_addr && instance == other_instance) {
+    if (addr == other_addr && inst == other_instance) {
         other_addr = 0u;
         /* Report a final release and keep unread motion across replug. */
         if (mouse_buttons != 0u) {
@@ -1154,7 +1173,7 @@ void tuh_hid_umount_cb(uint8_t dev_addr, uint8_t instance)
         input_doorbell_update();
     }
 
-    if (dev_addr == keyboard_addr && instance == keyboard_instance) {
+    if (addr == keyboard_addr && inst == keyboard_instance) {
         keyboard_addr    = 0u;
         keyboard_reports = 0u;
         keyboard_speed   = 0xffu;
