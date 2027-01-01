@@ -50,7 +50,7 @@ static uint8_t other_addr;
     source += "\nstatic void reset(void) {\n" + between(hid, "    input_head               =", "    caps_lock                =") + "}\n"
     source += "static void unplug(void) {\n" + between(hid, "        other_addr = 0u;", "\n    }") + "\n}\n"
     source += "static void report_mouse(uint8_t *report, unsigned len) {\n"
-    source += between(hid, "        if (len == MOUSE_REPORT_LEN", "\n#endif") + "\n}\n"
+    source += between(hid, "        if (len == MOUSE_REPORT_LEN", "\n    }\n") + "\n}\n"
     source += (ROOT / "tools/test_hid_service.c").read_text()
     path = directory / "hid.c"
     path.write_text(source)
