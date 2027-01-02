@@ -26,6 +26,7 @@ The folder can be moved anywhere, including a path with spaces.
 | `card/` | the starter card folder: `HELLO.EXE`, `KEDIT.EXE`, `KC.EXE`, the gamepad, mouse, sound and graphics programs and `README.TXT` |
 | `plugins/` | the `konaos` plugin, MAME's `json` library plugin and its loader files |
 | `ini/mame.ini` | the bundle's settings: `pluginspath`, and MAME's per-user folders under `$ZEPHYR80_STATE` |
+| `ctrlr/zephyr80.cfg` | takes the arrow keys from MAME's mouse: they belong to the keyboard alone |
 | `lib/`, `libexec/`, `qt-plugins/` | the binary, the glibc loader, libc, libstdc++, SDL2, Qt 6 and the other libraries it loads |
 | `docs/` | this guide and the device documents it links to |
 | `MANIFEST.json` | every file with its size, SHA-256 and source revision; the three checkouts' revisions; the packages the libraries came from |
