@@ -18,7 +18,7 @@ Layout of the archive's one top directory:
     start-desktop.sh  boots the production image, which opens KView
     mamepbitz       runs libexec/mamepbitz on the bundled libraries
     konaos.bin  konaos.map  konaos-desktop.bin  konaos-desktop.map
-    card/  ini/  plugins/  docs/  qt-plugins/
+    card/  ini/  ctrlr/  plugins/  docs/  qt-plugins/
     lib/  libexec/  MANIFEST.json  README.txt  COPYING  LICENSES.txt
 
 Host requirements are in docs/bundle.md.  This builds nothing: the MAME binary,
@@ -127,6 +127,22 @@ diff_directory            $ZEPHYR80_STATE/diff
 comment_directory         $ZEPHYR80_STATE/comments
 input_directory           $ZEPHYR80_STATE/inp
 skip_gameinfo             1
+# The arrow keys do not move the mouse or its wheel.
+ctrlrpath                 $ZEPHYR80_BUNDLE/ctrlr
+ctrlr                     zephyr80
+"""
+
+CTRLR = """<?xml version="1.0"?>
+<!-- The arrow keys belong to the keyboard, not to the mouse as well. -->
+<mameconfig version="10">
+    <system name="default">
+        <input>
+            <port type="P1_MOUSE_X"><newseq type="increment">NONE</newseq><newseq type="decrement">NONE</newseq></port>
+            <port type="P1_MOUSE_Y"><newseq type="increment">NONE</newseq><newseq type="decrement">NONE</newseq></port>
+            <port type="P1_DIAL_V"><newseq type="increment">NONE</newseq><newseq type="decrement">NONE</newseq></port>
+        </input>
+    </system>
+</mameconfig>
 """
 
 README = """Zephyr-80 emulator bundle (KonaOS on MAME)
@@ -366,6 +382,7 @@ def main(argv):
     stage.add("start.sh", START.encode(), 0o755, {"repo": "emulator", "path": "tools/bundle.py"})
     stage.add("start-desktop.sh", START_DESKTOP.encode(), 0o755, {"repo": "emulator", "path": "tools/bundle.py"})
     stage.add("ini/mame.ini", MAME_INI.encode(), 0o644, {"repo": "emulator", "path": "tools/bundle.py"})
+    stage.add("ctrlr/zephyr80.cfg", CTRLR.encode(), 0o644, {"repo": "emulator", "path": "tools/bundle.py"})
     stage.add("README.txt", README.encode(), 0o644, {"repo": "emulator", "path": "tools/bundle.py"})
     stage.add("LICENSES.txt", LICENSES.encode(), 0o644, {"repo": "emulator", "path": "tools/bundle.py"})
     stage.add_file("COPYING", mame_tree / "COPYING", 0o644,
