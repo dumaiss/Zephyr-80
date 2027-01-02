@@ -210,7 +210,7 @@ day.
 
 ### Commands
 
-Firmware level 77. PING returns the level, and the host checks it before it uses
+Firmware level 78. PING returns the level, and the host checks it before it uses
 newer commands. The layouts are in
 [`ioc_frame.h`](Code/MCU/IOController/include/ioc_frame.h).
 
@@ -224,8 +224,8 @@ newer commands. The layouts are in
 | Files | FS2_CAPS to FS2_RMDIR, FS2_READ_RUN | `30h–44h`, `45h` |
 | Real-time clock | RT_CLOCK | `50h` |
 
-KonaOS uses the **Files** group for `/fs`. It offers four open files and one
-open directory at a time. READ_RUN delivers up to 2,048 consecutive bytes for
+KonaOS uses the **Files** group for `/fs`. It offers eight open files, four
+up to level 77, and one open directory at a time. READ_RUN delivers up to 2,048 consecutive bytes for
 one command. The groups "Card images" and "Shared folder" were made for the
 earlier CP/M system.
 
@@ -238,6 +238,7 @@ earlier CP/M system.
 | 75 | HID_MOUSE |
 | 76 | RT_CLOCK |
 | 77 | HID_SERVICE and the doorbell for the mouse |
+| 78 | eight open files instead of four |
 
 ### Keyboard and mouse
 
@@ -313,16 +314,16 @@ function off.
 
 ## Status
 
-"Tested" means tried on the physical machine with the earlier CPU board.
+"Tested" means tried on the physical machine.
 
 | Function | Status |
 |---|---|
 | console over USB | tested |
-| CTC, controller latches, gamepads | tested |
-| command and bulk lane, SD card, USB keyboard | tested |
-| video and sound cards | tested |
-| all of these with the Mk2 CPU board | not tested yet |
-| firmware level 77 and the present KonaOS | run in the emulator; not tested on the board |
+| CTC, controller latches, gamepads | tested with the earlier CPU board |
+| command and bulk lane, SD card, USB keyboard and mouse | tested with the Mk2 CPU board |
+| video card | tested with the Mk2 CPU board |
+| sound card | tested with the earlier CPU board |
+| firmware level 78 and KonaOS | tested with the Mk2 CPU board |
 | user serial port | wired, no driver |
 | power control | not finished |
 

@@ -10,6 +10,10 @@ card, USB keyboard, mouse and gamepads.
 Its operating system is [KonaOS](https://github.com/dumaiss/KonaOS), written for
 this machine: several programs at once, windows on a desktop, and a shell.
 
+![KonaOS on the Zephyr-80: the desktop, an editor, and a game](docs/images/konaos.gif)
+
+*Recorded in the emulator; waiting times are cut out.*
+
 Zephyr-80 is the Z80 member of the pBITz / coffee-machine family of homebrew
 computers. It is a hobby project under development, not a finished product.
 
@@ -18,18 +22,19 @@ firmware of the I/O Controller and the emulator. KonaOS has its own repository.
 
 ## Status
 
-The CPU board was revised on 11 December 2026 (Mk2). The new board has not been
-tested yet; KonaOS for it runs in the emulator.
+The CPU board was revised on 11 December 2026 (Mk2). It runs KonaOS since
+1 January 2027, with display, USB keyboard, mouse and SD card.
 
 | Part | Status |
 |---|---|
-| Mk2 CPU board with memory mapper | designed, logic simulated, not tested |
-| KonaOS 1.0.0 | runs in the emulator, not tested on the Mk2 board |
+| Mk2 CPU board with memory mapper | runs KonaOS |
+| KonaOS 1.0.0 | runs on the Mk2 board and in the emulator |
 | I/O board: console, timers, I/O Controller | tested with the earlier CPU board |
-| SD card, USB keyboard and gamepads | tested with the earlier CPU board |
-| Lunch Crema video card, V9958 | tested with the earlier CPU board |
+| SD card, USB keyboard and mouse | tested with the Mk2 board |
+| USB gamepads | tested with the earlier CPU board |
+| Lunch Crema video card, V9958 | tested with the Mk2 board |
 | Afternoon Blend sound card | tested with the earlier CPU board |
-| I/O Controller firmware, level 77 | runs with the emulator's model, not tested on the board |
+| I/O Controller firmware, level 78 | tested with the Mk2 board |
 | power control by software | not finished |
 
 ## Hardware
